@@ -162,6 +162,7 @@ Without a video recording:
 
 - All three deliverables can be made from a transcript or notes alone
 - The digest video uses a slide per topic with narration and subtitles instead of clips of the speakers (`references/video-guide.md`, "2b. 録画がないとき")
+- For a video made only of full-screen slides, with no frame and no cards (a product intro, for example), set `layout: full` ("2c. 枠なしの全画面")
 
 ## Folder layout
 

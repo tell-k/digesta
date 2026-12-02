@@ -77,6 +77,11 @@ DEFAULTS = {
     "card_subs": True,  # カード(オープニング・章・まとめ・締め)のナレーションを字幕にする。カードを少し縮めて下に字幕の帯を作る
     "wipe_bg": "#dcebf7",  # ワイプの窓の背景色
     "wipe_ring": "#ffffff",  # ワイプの縁の色
+    # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
+    # full = 枠なしの全画面(Web サービスの紹介動画など)。スライドは 1920x1080 で描き、カードは full_cards に挙げたものだけ出す。録画の切り抜き(clips)は使えない
+    "layout": "frame",
+    "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
+    "full_subs": True,  # layout: full で、スライドのナレーションを画面の下に字幕で出す(白い文字に黒い縁)
 }
 # 合成は RGB で行い、最後に一度だけ bt709 リミテッドレンジへ変換する(カードと本編で色を揃えるため)
 RGB_IN = "in_color_matrix=bt709:in_range=tv:out_range=pc,format=gbrp"
@@ -240,6 +245,17 @@ class Ep:
         # カードのナレーションの字幕(下の帯に出す)
         self.card_ass_head = self.ass_head.replace("\n\n[Events]", "\nStyle: Narr,{font},46,&H0022262B,&H0022262B,&H00FFFFFF,&H00000000,0,0,0,0,100,100,1,0,1,0,0,5,60,60,0,1\n\n[Events]".replace("{font}", self.style.get("subtitle_font", "sans-serif")))
         self.has_intro = False
+        if self.cfg["layout"] not in ("frame", "full"):
+            die(f"設定 layout は frame か full(いまは {self.cfg['layout']!r})")
+        self.full = self.cfg["layout"] == "full"
+        fc = self.cfg["full_cards"]
+        self.full_cards = {x.strip() for x in (fc if isinstance(fc, list) else str(fc).split(",")) if x.strip()}
+        # 全画面の字幕: 白い文字に黒い縁と薄い影(背景の色を選ばない)
+        self.full_ass_head = self.ass_head.replace("\n\n[Events]", "\nStyle: Full,{font},54,&H00FFFFFF,&H00FFFFFF,&H00141414,&H64000000,0,0,0,0,100,100,1,0,1,4,2,5,60,60,0,1\n\n[Events]".replace("{font}", self.style.get("subtitle_font", "sans-serif")))
+
+    def card_on(self, kind):
+        """そのカード(opening / chapter / recap / ending / outro)を出すか。layout: frame ならすべて出す"""
+        return not self.full or kind in self.full_cards
 
     def need_digest(self):
         if not self.digest.is_dir():
@@ -1591,14 +1607,14 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force):
     hs = "#" + f"ch={ch}&topic={t}" + (f"&s={s}" if s is not None else "")
     if kind == "html":
         src = ep.digest / sl["html"]
-        key = sha("html", libkey, sl, color, src.read_bytes(), round(d, 2), ep.fps,
+        key = sha("html", libkey, sl, color, src.read_bytes(), round(d, 2), ep.fps, ep.full,
                   sorted((f.name, f.stat().st_size, f.stat().st_mtime) for f in src.parent.iterdir() if f.is_file() and f != src))
         fd = fdir / f"html_{tag}"
         if force or not fresh(fd / "done", key):
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
-            pg = new_page(b, 1344, 756)
+            pg = new_page(b, *((1920, 1080) if ep.full else (1344, 756)))
             pg.goto(src.as_uri() + hs + f"&nd={d:.2f}")
             end = pg.evaluate("""async () => {
               await document.fonts.ready;
@@ -1645,34 +1661,40 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     text = narr.get(name, "")
     has = bool(text) and wav.exists()
     lead, nd, d = slide_timing(ep, name, narr, first, last)
-    key = sha("slide2", ep.sub_x, Path(str(frame) + ".key").read_text(encoding="utf-8"), vkey, text,
+    key = sha("slide2", ep.sub_x, Path(str(frame) + ".key").read_text(encoding="utf-8") if frame else ("full", ep.cfg["full_subs"], ep.full_ass_head), vkey, text,
               hashlib.sha256(wav.read_bytes()).hexdigest() if has else "", ep.ass_head, ep.paper, ep.fps, first, last, round(d, 3))
     sn = slide_seg_name(ch, t, s)
     out = seg / f"{sn}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
-    ass, lines = ep.ass_head, sub_lines(text)
+    ass, lines = (ep.full_ass_head if ep.full else ep.ass_head), (sub_lines(text) if not ep.full or ep.cfg["full_subs"] else [])
     total_chars = sum(len(x) for x in lines) or 1
     at = lead
     for x in lines:  # 字幕の表示時間は文字数で按分する
         span = nd * len(x) / total_chars
-        ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},Sub,,0,0,0,,{{\\pos({ep.sub_x},972)}}{x}\n"
+        pos = f"{ep.sub_x},1000" if ep.full else f"{ep.sub_x},972"
+        ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{'Full' if ep.full else 'Sub'},,0,0,0,,{{\\pos({pos})}}{x}\n"
         at += span
     (seg / f"{sn}.ass").write_text(ass, encoding="utf-8")
     audio = ["-i", wav] if has else ["-f", "lavfi", "-t", f"{d:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
     af = (f"[1:a]aresample=48000,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB,adelay={int(lead * 1000)}:all=1,apad[a]"
           if has else "[1:a]anull[a]")
     extra, pre = [], ""
+    W, H = (1920, 1080) if ep.full else (1344, 756)
+    gi = 2 if ep.full else 3  # gif の入力番号(全画面では枠の画像を入れない)
     if vis[0] == "seq":
         vin = ["-framerate", ep.fps, "-i", vis[1] / "%05d.jpg"]
-        layer = f"[0:v]scale=1344:756:in_color_matrix=bt601:in_range=pc:out_range=pc:flags=lanczos,format=gbrp,fps={ep.fps},tpad=stop_mode=clone:stop_duration={d:.3f},trim=duration={d:.3f}"
+        layer = f"[0:v]scale={W}:{H}:in_color_matrix=bt601:in_range=pc:out_range=pc:flags=lanczos,format=gbrp,fps={ep.fps},tpad=stop_mode=clone:stop_duration={d:.3f},trim=duration={d:.3f}"
     else:
         vin = ["-loop", "1", "-framerate", ep.fps, "-t", f"{d:.3f}", "-i", vis[1]]
-        layer = f"[0:v]scale=1344:756:flags=lanczos,format=gbrp,fps={ep.fps}"
+        layer = f"[0:v]scale={W}:{H}:flags=lanczos,format=gbrp,fps={ep.fps}"
         if vis[0] == "gif":
             x, y, w, h = vis[3]
+            if ep.full:  # 静止画は 1344x756 で描いて全画面に拡大するので、gif の位置と大きさも同じ比で
+                k = 1920 / 1344
+                x, y, w, h = round(x * k), round(y * k), round(w * k), round(h * k)
             extra = ["-ignore_loop", "0", "-t", f"{d:.3f}", "-i", vis[2]]
-            pre = f"[3:v]fps={ep.fps},scale={w}:{h}:flags=lanczos,format=rgba[g];"
+            pre = f"[{gi}:v]fps={ep.fps},scale={w}:{h}:flags=lanczos,format=rgba[g];"
             layer = f"{layer}[bg];[bg][g]overlay={x}:{y}:format=gbrp:eof_action=repeat"
     fx = []
     if not first:
@@ -1680,10 +1702,16 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     if not last:
         fx.append(f"fade=t=out:st={d - 0.2:.3f}:d=0.2:color={ep.paper}")
     whole = ([f"fade=t=in:st=0:d=0.3:color={ep.paper}"] if first else []) + ([f"fade=t=out:st={d - 0.3:.3f}:d=0.3:color={ep.paper}"] if last else [])
-    fc = (pre + layer + "".join("," + f for f in fx) + f",pad=1920:1080:44:104:color={ep.paper}[pv];"
-          f"[pv][2:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
-          + "".join(f + "," for f in whole) + f"{TOYUV}[v];{af}")
-    run(["ffmpeg", "-v", "error", "-y", *vin, *audio, "-i", frame, *extra,
+    if ep.full:  # 枠なし: スライドが画面全体。話題の中のスライドの入れ替えも、画面全体を溶かす
+        fc = (pre + layer + "".join("," + f for f in fx) + f",format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
+              + "".join(f + "," for f in whole) + f"{TOYUV}[v];{af}")
+        frame_in = []
+    else:
+        fc = (pre + layer + "".join("," + f for f in fx) + f",pad=1920:1080:44:104:color={ep.paper}[pv];"
+              f"[pv][2:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
+              + "".join(f + "," for f in whole) + f"{TOYUV}[v];{af}")
+        frame_in = ["-i", frame]
+    run(["ffmpeg", "-v", "error", "-y", *vin, *audio, *frame_in, *extra,
          "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{d:.3f}", *enc(ep), out], cwd=ep.work)
     mark(out, key)
     return d, True
@@ -1808,12 +1836,17 @@ def check_texts(ep):
                     if txt.count("\\N") > 1:
                         warns.append(f"cuts.yaml: {n}章 字幕「{txt[:14]}…」が 3 行以上")
     cards, _ = ep.narration()
-    want = ["opening"] + [x for i in range(1, len(chapters) + 1) for x in ([f"ch{i}"] + ([f"recap{i}"] if (chapters[i - 1].get("recap")) else []))]
+    want = (["opening"] if ep.card_on("opening") else []) + [x for i in range(1, len(chapters) + 1) for x in (([f"ch{i}"] if ep.card_on("chapter") else []) + ([f"recap{i}"] if (chapters[i - 1].get("recap") and ep.card_on("recap")) else []))]
     for c in (cuts if isinstance(cuts, list) else []):
         want += [slide_name(int(c.get("chapter", 0)), i, s_) for i, t in enumerate(c.get("topics") or []) if isinstance(t, dict)
                  for s_, _ in (topic_slides(t) if not t.get("clips") else [])]
-    want += ["ending"] if e.get("ending") else []
-    want += ["outro"] if e.get("outro") else []
+    want += ["ending"] if e.get("ending") and ep.card_on("ending") else []
+    want += ["outro"] if e.get("outro") and ep.card_on("outro") else []
+    if ep.full:
+        for c in (cuts if isinstance(cuts, list) else []):
+            for t in c.get("topics") or []:
+                if isinstance(t, dict) and t.get("clips"):
+                    errs.append(f"cuts.yaml: {c.get('chapter')}章「{t.get('title')}」に clips がある。layout: full は録画のない話題(slide / slides)だけ")
     for w in want:
         if w not in cards:
             warns.append(f"narration.md: 「## {w}」がない(このカードは無音になる)")
@@ -1847,10 +1880,12 @@ def cmd_plan(ep, a):
     def add(name, d, how=""):
         nonlocal total
         rows.append(f"  {ts(total):>8}  {name:<10} {d:5.1f}s{how}"); total += d
-    d, how = card_len("opening", 0.7); add("opening", d, how)
+    if ep.card_on("opening"):
+        d, how = card_len("opening", 0.7); add("opening", d, how)
     for ch in e["chapters"]:
         n = ch["n"]
-        d, how = card_len(f"ch{n}", 0.7); add(f"ch{n}", d, how)
+        if ep.card_on("chapter"):
+            d, how = card_len(f"ch{n}", 0.7); add(f"ch{n}", d, how)
         for t, topic in enumerate(cuts.get(n, [])):
             sls = topic_slides(topic)
             if sls:
@@ -1863,14 +1898,14 @@ def cmd_plan(ep, a):
                 continue
             d = sum(float(c["end"]) - float(c["start"]) for c in topic.get("clips") or [])
             add(f"t{n}{t}", d)
-        if ch.get("recap"):
+        if ch.get("recap") and ep.card_on("recap"):
             d, how = card_len(f"recap{n}", 0.8); add(f"recap{n}", d, how)
-    if e.get("ending"):
+    if e.get("ending") and ep.card_on("ending"):
         if ep.image("1920").exists():
             d, how = card_len("ending", 1.5); add("ending", d, how)
         else:
             print("注意: グラレコ画像がまだないので、ending カードは入らない(先に image を実行する)")
-    if e.get("outro"):
+    if e.get("outro") and ep.card_on("outro"):
         d, how = card_len("outro", 3.0); add("outro", d, how)
     print("\n".join(rows))
     talk = sum(float(r.split()[2].rstrip("s*")) for r in rows if re.fullmatch(r"t\d+(_\d+)?", r.split()[1]))
@@ -1904,17 +1939,21 @@ def cmd_video(ep, a):
 
     # カードの並び。ナレーション原稿があるものだけ出す(ending はグラレコ画像があるときだけ)
     img = ep.image("1920")
-    plan = [("opening", "id=opening", 0.7, ep_slice(e, "opening"))]
+    # layout: full では、full_cards に挙げたカードだけを出す
+    plan = [("opening", "id=opening", 0.7, ep_slice(e, "opening"))] if ep.card_on("opening") else []
     for ch in chapters:
         n = ch["n"]
-        plan.append((f"ch{n}", f"id=chapter&ch={n}", 0.7, ep_slice(e, "chapter", n)))
+        if ep.card_on("chapter"):
+            plan.append((f"ch{n}", f"id=chapter&ch={n}", 0.7, ep_slice(e, "chapter", n)))
         plan += [("topic", n, t) for t in range(len(cuts.get(n, [])))]
-        if ch.get("recap"):
+        if ch.get("recap") and ep.card_on("recap"):
             plan.append((f"recap{n}", f"id=recap&ch={n}", 0.8, ep_slice(e, "recap", n)))
-    if e.get("ending") and img.exists():
+    if e.get("ending") and img.exists() and ep.card_on("ending"):
         plan.append(("ending", f"id=ending&img={urllib.parse.quote(img.as_uri(), safe=':/')}", 1.5, ep_slice(e, "ending")))
-    if e.get("outro"):
+    if e.get("outro") and ep.card_on("outro"):
         plan.append(("outro", "id=outro", 3.0, ep_slice(e, "outro")))
+    if not any(x[0] != "topic" for x in plan):
+        die("カードが 1 枚もない。layout: full でも full_cards に opening か outro を 1 つは入れる")
     last_card = [p[0] for p in plan if p[0] != "topic"][-1]
 
     p = b = pg = None
@@ -1929,9 +1968,9 @@ def cmd_video(ep, a):
     for item in plan:
         if item[0] == "topic":
             _, ch, t = item
-            frame = fdir / f"frame_{ch}_{t}.png"
+            frame = None if ep.full else fdir / f"frame_{ch}_{t}.png"
             fkey = sha("frame", libkey, ep_slice(e, "frame", ch), t)
-            if a.force or not fresh(frame, fkey):
+            if frame and (a.force or not fresh(frame, fkey)):
                 pg_ = page()
                 pg_.goto((ep.lib / "frame.html").as_uri() + f"#ch={ch}&topic={t}"); pg_.reload()
                 pg_.wait_for_function("window.READY === true")
@@ -1962,7 +2001,7 @@ def cmd_video(ep, a):
         out = seg / f"c_{name}.mkv"
         csubs = bool(ep.cfg["card_subs"]) and has_narr
         foot_css = wipe_foot_css(ep, name, csubs)
-        key = sha("card", libkey, used, h, tail, ep.fps, name == last_card, hashlib.sha256(wav.read_bytes()).hexdigest() if has_narr else nd,
+        key = sha("card", libkey, used, h, tail, ep.fps, name == last_card, ep.full, hashlib.sha256(wav.read_bytes()).hexdigest() if has_narr else nd,
                   img.stat().st_mtime if name == "ending" else 0, ep.paper, "thumb2" if name == "opening" else "",
                   (ep.card_ass_head, narr.get(name)) if csubs else "", foot_css)
         if a.force or not fresh(out, key):
@@ -1986,14 +2025,17 @@ def cmd_video(ep, a):
             sub = ""
             if csubs:
                 # ナレーションの字幕: カードを 88% に縮めて上に寄せ、下にできた帯に出す(カードの文字と重ならない)
+                # layout: full では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
                 lines = sub_lines(narr[name]); total_chars = sum(len(x) for x in lines) or 1
-                ass, at = ep.card_ass_head, 0.5
+                ass, at = (ep.full_ass_head if ep.full else ep.card_ass_head), 0.5
                 for x in lines:
                     span = nd * len(x) / total_chars
-                    ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},Narr,,0,0,0,,{{\\pos(960,1015)}}{x}\n"
+                    style_, pos = ("Full", "960,1000") if ep.full else ("Narr", "960,1015")
+                    ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{style_},,0,0,0,,{{\\pos({pos})}}{x}\n"
                     at += span
                 (seg / f"c_{name}.ass").write_text(ass, encoding="utf-8")
-                sub = f",scale=1690:950:flags=lanczos,pad=1920:1080:115:0:color={ep.paper},subtitles=seg/c_{name}.ass:fontsdir={FONT_CACHE},format=rgb24"
+                shrink = "" if ep.full else f",scale=1690:950:flags=lanczos,pad=1920:1080:115:0:color={ep.paper}"
+                sub = f"{shrink},subtitles=seg/c_{name}.ass:fontsdir={FONT_CACHE},format=rgb24"
             base = f"[0:v]scale=in_color_matrix=bt601:in_range=pc:out_range=pc,format=rgb24{sub},fade=t=out:st={d - fo:.3f}:d={fo}:color={ep.paper}"
             thumb_in = []
             if name == "opening":
