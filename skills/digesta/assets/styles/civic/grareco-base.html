@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>グラレコ</title>
+<link rel="stylesheet" href="lib/fonts.css">
+<style>
+  /* civic: 白地に濃い青(DADS blue-900)1 色と生成りの面、Noto Sans JP。左 2/3 に 2×2 のパネル、右 1/3 に決定事項(青い面)とネクストアクション(生成りの面)を縦に。
+     色と書体の値はデジタル庁デザインシステム(https://design.digital.go.jp/dads/)をもとにしている(デジタル庁が作ったものではない) */
+  :root { --ink:#1a1a1a; --sub:#4d4d4d; --gray:#767676; --line:#cccccc; --paper:#ffffff; --beige:#f3eee6; --acc:#0017c1; --pri:#0017c1; --warn:#ce0000; --ok:#115a36; --hl:#d9e6ff; --focus:#ffd43d;
+          --c1:#0017c1; --c2:#0055ad; --c3:#006f83; --c4:#00118f; --t1:#e8f1fe; --t2:#f0f9ff; --t3:#e9f7f9; --t4:#d9e6ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1840px; height:1035px; overflow:hidden; color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:400; font-size:15px; line-height:1.5; background:var(--paper); letter-spacing:.02em; }
+  b { font-weight:700; }
+  mark { background:linear-gradient(transparent 62%, var(--hl) 62%); color:var(--acc); font-weight:700; padding:0 1px; }
+
+  /* ヘッダー: 小見出しと青い題、開催情報、アジェンダ */
+  header { position:absolute; left:36px; right:36px; top:20px; height:88px; display:flex; align-items:center; gap:30px; }
+  h1 { margin:0; font-size:40px; line-height:1.1; white-space:nowrap; font-weight:700; color:var(--acc); }
+  h1 b { font-weight:700; }
+  h1 small { display:block; font-size:14px; color:var(--ink); font-weight:700; letter-spacing:.06em; margin-bottom:8px; }
+  .kv { font-size:14px; line-height:1.5; min-width:170px; padding:6px 14px; background:var(--beige); border-radius:8px; }
+  .kv b { display:block; color:var(--gray); font-size:11.5px; letter-spacing:.12em; font-weight:700; }
+  .agenda { margin-left:auto; display:flex; gap:14px; align-items:center; font-size:14px; font-weight:700; }
+  .agenda .ag { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  .num { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; color:#fff; font-weight:700; font-size:13px; flex:none; border-radius:50%; }
+
+  /* 本体: 左 2/3 に 2×2 のパネル */
+  main { position:absolute; left:36px; width:1230px; top:124px; bottom:28px; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:18px; }
+  .panel { background:#fff; padding:14px 18px; display:flex; flex-direction:column; gap:8px; --c:var(--c1); --t:var(--t1); border-radius:12px; border:1px solid var(--line); position:relative; overflow:hidden; }
+  .panel.c1 { --c:var(--c1); --t:var(--t1); } .panel.c2 { --c:var(--c2); --t:var(--t2); } .panel.c3 { --c:var(--c3); --t:var(--t3); } .panel.c4 { --c:var(--c4); --t:var(--t4); }
+  .panel .hd { display:flex; align-items:center; gap:10px; margin:-14px -18px 2px; padding:10px 18px; background:var(--c); color:#fff; }
+  .panel .hd .num { width:30px; height:30px; font-size:15px; background:none; border:2px solid #fff; }
+  .panel .ttl { font-size:20px; font-weight:700; line-height:1.3; }
+  .panel .who { font-size:12.5px; color:#fff; opacity:.9; font-weight:400; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; flex:1; }
+  .tag { display:inline-block; align-self:flex-start; font-size:12px; font-weight:700; color:var(--ink); margin-bottom:2px; letter-spacing:.04em; }
+  .big { font-size:16.5px; font-weight:700; line-height:1.4; color:var(--c); }
+  .xl { font-size:27px; font-weight:700; color:var(--c); line-height:1.1; }
+  .note { font-size:13.5px; color:var(--sub); line-height:1.5; }
+  .row { display:flex; gap:10px; align-items:center; } .top { align-items:flex-start; } .grow { flex:1; min-width:0; }
+  .box { background:#fff; border:2px solid var(--c); border-radius:8px; padding:7px 10px; }
+  .tint { background:var(--beige); border-radius:8px; padding:7px 10px; }
+  .chip { display:inline-block; font-size:13px; background:var(--beige); border-radius:6px; padding:1px 8px; margin:2px 2px 2px 0; white-space:nowrap; font-weight:700; }
+  .ar { color:var(--c); font-weight:700; flex:none; align-self:center; }
+  .steps { display:flex; align-items:stretch; gap:6px; }
+  .steps .st { flex:1; text-align:center; font-size:12.5px; line-height:1.35; background:var(--beige); border-radius:8px; padding:6px 4px; }
+  .steps .st b { display:block; font-size:13.5px; }
+  .steps .st.hot { background:var(--c); color:#fff; } .steps .st.done { color:var(--gray); }
+  ul.pts { margin:0; padding:0; list-style:none; } ul.pts li { padding-left:16px; position:relative; margin:2px 0; }
+  ul.pts li::before { content:""; position:absolute; left:2px; top:.62em; width:7px; height:7px; background:var(--c); }
+  .qa { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border:2px solid var(--c); color:var(--c); font-size:12px; font-weight:700; flex:none; border-radius:50%; }
+  .ok { color:var(--ok); font-weight:700; } .ng { color:var(--warn); font-weight:700; }
+
+  /* 右 1/3: 決定事項(上。青い面)とネクストアクション(下。生成りの面) */
+  aside { position:absolute; left:1290px; right:36px; top:124px; bottom:28px; display:flex; flex-direction:column; gap:18px; }
+  .foot { flex:1; padding:16px 20px; display:flex; flex-direction:column; background:var(--beige); border-radius:12px; }
+  .foot.dec-wrap { background:var(--acc); color:#fff; flex:none; }
+  .foot h2 { margin:0 0 8px; font-size:16px; font-weight:700; letter-spacing:.06em; display:flex; align-items:center; gap:8px; }
+  .foot.dec-wrap h2 .num { border:2px solid #fff; } .foot.todo-wrap h2 .num { background:var(--acc); }
+  ol.dec { margin:0; padding-left:22px; font-size:14px; line-height:1.55; }
+  ol.dec li { margin:0 0 6px; } ol.dec li::marker { font-weight:700; }
+  .dec-wrap b, .dec-wrap mark { color:#fff; } .dec-wrap mark { background:none; text-decoration:underline; text-decoration-color:var(--focus); text-decoration-thickness:2px; text-underline-offset:4px; }
+  table.todo { width:100%; border-collapse:collapse; font-size:13.5px; }
+  table.todo th { text-align:left; color:var(--gray); font-weight:700; border-bottom:2px solid var(--acc); padding:2px 6px; font-size:12px; letter-spacing:.08em; }
+  table.todo td { padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.todo td:nth-child(2) { white-space:nowrap; font-weight:700; color:var(--pri); } table.todo td:nth-child(3) { white-space:nowrap; color:var(--sub); }
+</style>
+
+<!-- ここから下を会議の内容で書く。部品の使い方は skill の references/grareco-guide.md と styles.md を参照 -->
+<header>
+  <h1><small>MEETING NOTES</small>会議名 <b>2026.01.01</b></h1>
+  <div class="kv"><b>日時</b>2026/1/1(木) 10:00〜11:00<br>オンライン</div>
+  <div class="kv"><b>参加者</b>◯◯、◯◯、◯◯</div>
+  <div class="agenda">
+    <div class="ag"><span class="num" style="background:var(--c1)">1</span>議題1</div>
+    <div class="ag"><span class="num" style="background:var(--c2)">2</span>議題2</div>
+    <div class="ag"><span class="num" style="background:var(--c3)">3</span>議題3</div>
+  </div>
+</header>
+
+<main>
+  <section class="panel c1">
+    <div class="hd"><span class="num">1</span><div><div class="ttl">議題1のタイトル</div><div class="who">発表: ◯◯</div></div></div>
+    <div class="row top"><i data-ico="bulb" data-s="40" data-c="blue"></i><div class="grow"><span class="tag">見出し</span><div class="big">要点を<mark>強調</mark>して書く</div><div class="note">補足</div></div></div>
+  </section>
+  <section class="panel c2"><div class="hd"><span class="num">2</span><div><div class="ttl">議題2</div></div></div></section>
+  <section class="panel c3"><div class="hd"><span class="num">3</span><div><div class="ttl">議題3</div></div></div></section>
+</main>
+
+<aside>
+  <div class="foot dec-wrap"><h2><span class="num">✓</span>決定事項</h2><ol class="dec"><li>決まったこと</li></ol></div>
+  <div class="foot todo-wrap"><h2><span class="num">→</span>ネクストアクション</h2>
+    <table class="todo"><tr><th>タスク</th><th>担当</th><th>期限</th></tr><tr><td>やること</td><td>◯◯</td><td>1/8</td></tr></table>
+  </div>
+</aside>
+
+<script src="lib/pict.js"></script>
+<script src="lib/icons.js"></script>
+<script>
+  document.fonts.ready.then(() => document.fonts.load('700 16px "Noto Sans JP"', "あ")).then(() => {
+    mountIcons(); mountBoxes(); mountArrows();
+    document.querySelectorAll(".panel").forEach((c, i) => {
+      const last = c.lastElementChild.getBoundingClientRect().bottom, box = c.getBoundingClientRect().bottom;
+      console.log("panel", i + 1, "余白(px):", Math.round(box - last));
+    });
+    window.READY = true;
+  });
+</script>
+</html>

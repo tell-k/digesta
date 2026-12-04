@@ -1,0 +1,212 @@
+<!doctype html>
+<!-- civic スタイルの動画カード。白地に濃い青(DADS blue-900 #0017c1)1 色と生成りの面(#f3eee6)、Noto Sans JP。
+     組み方は行政の説明資料に倣う: 小さな黒い見出しの下に青い太字の題、生成りの面の中扉、青い面に白抜きの要点、表紙と締めの下端に青のグラデーション。
+     色と書体の値はデジタル庁デザインシステム(https://design.digital.go.jp/dads/)をもとにしている(デジタル庁が作ったものではない)。
+     #id=opening|chapter|recap|ending|outro|thumb &ch=章番号 &nd=ナレーション秒 &img=グラレコ画像の URL。
+     内容は episode.js(digest.py が episode.yaml から生成)から読む。アニメーションはフェードと短いスライドだけ。seek(ms) で時刻を指定して1フレームずつ撮る -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --blue:#0017c1; --blue-d:#00118f; --blue-t:#e8f1fe; --beige:#f3eee6; --ink:#1a1a1a; --sub:#4d4d4d; --gray:#767676; --line:#cccccc; --focus:#ffd43d; }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { width:1920px; height:1080px; overflow:hidden; color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:400; position:relative; background:#fff; letter-spacing:.02em; }
+  section { position:absolute; inset:0; display:none; overflow:hidden; } section.on { display:block; }
+  .abs { position:absolute; }
+  .in { animation:fadein .6s ease-out both; animation-delay:var(--d,0s); }
+  .up { animation:slideup .6s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d,0s); }
+  .grow { animation:grow .8s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d,0s); transform-origin:left center; }
+  @keyframes fadein { from { opacity:0; } to { opacity:1; } }
+  @keyframes slideup { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:none; } }
+  @keyframes grow { from { transform:scaleX(0); } to { transform:none; } }
+  @keyframes kb { from { transform:scale(1.0); } to { transform:scale(1.04); } }
+  h1, h2, .ttl, .hl { word-break:auto-phrase; }
+  b { font-weight:700; }
+  mark { background:linear-gradient(transparent 64%, #d9e6ff 64%); color:var(--blue); font-weight:700; padding:0 2px; }
+  /* 小さな見出し(資料の左上の黒い小見出し)と、その下の青い題 */
+  .kick { font-size:28px; font-weight:700; color:var(--ink); letter-spacing:.04em; }
+  .ttl-b { font-size:60px; font-weight:700; color:var(--blue); line-height:1.3; }
+  /* 下端の青いグラデーション(表紙と締め) */
+  .grad { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to bottom, rgba(255,255,255,0) 0%, #dbe1f9 26%, #6e83d4 58%, #1e33be 82%, #0011a4 100%); }
+  /* 号の表記は右上(下端 140px は字幕が重なるので空ける) */
+  .foot { position:absolute; right:96px; top:56px; font-size:22px; color:var(--gray); letter-spacing:.06em; }
+  .num { display:inline-flex; align-items:center; justify-content:center; border-radius:50%; font-weight:700; flex:none; }
+
+  /* opening: 表紙。左に題と日付、右に今回の章 */
+  #opening .kick { left:120px; top:150px; color:var(--blue); }
+  #opening h1 { left:120px; top:206px; width:980px; margin:0; font-size:84px; line-height:1.28; font-weight:700; letter-spacing:.01em; }
+  #opening .date { left:124px; top:560px; font-size:30px; color:var(--sub); }
+  #opening .agenda { left:1200px; top:150px; width:620px; }
+  #opening .agenda h3 { margin:0 0 10px; font-size:24px; color:var(--gray); font-weight:700; letter-spacing:.12em; }
+  #opening .ag { display:flex; align-items:center; gap:24px; padding:22px 0; border-top:1px solid var(--line); font-size:38px; font-weight:700; line-height:1.3; }
+  #opening .ag:last-child { border-bottom:1px solid var(--line); }
+  #opening .ag .num { width:58px; height:58px; font-size:28px; color:var(--blue); border:3px solid var(--blue); }
+  #opening .ag .who { margin-left:auto; font-size:26px; color:var(--gray); font-weight:400; }
+  /* 下端 140px は字幕(card_subs_overlay)が重なるので、badge は右上に置く */
+  #opening .badge { right:96px; top:72px; font-size:26px; font-weight:700; color:#fff; background:var(--blue); padding:4px 18px; border-radius:8px; letter-spacing:.06em; }
+
+  /* chapter: 生成りの面の中扉 */
+  #chapter { background:var(--beige); }
+  .chap .big { right:80px; top:50%; transform:translateY(-52%); font-size:720px; line-height:1; font-weight:900; color:#fff; letter-spacing:-.04em; }
+  .chap .kick { left:160px; top:330px; color:var(--blue); font-size:30px; }
+  .chap .bar { left:160px; top:384px; width:120px; height:6px; background:var(--blue); }
+  .chap h1 { left:160px; top:430px; width:1300px; margin:0; font-size:96px; line-height:1.25; font-weight:700; }
+  .chap .sub { left:164px; width:1300px; font-size:36px; color:var(--sub); line-height:1.5; }
+
+  /* recap: 3 本柱。青い面に白抜き */
+  .recap .kick { left:120px; top:92px; }
+  .recap h2 { left:120px; top:140px; width:1680px; margin:0; }
+  .recap .cards { left:120px; right:120px; top:300px; height:600px; display:flex; gap:36px; }
+  .recap .card { flex:1; background:var(--blue); color:#fff; border-radius:12px; padding:44px 46px; display:flex; flex-direction:column; position:relative; }
+  .recap .card .n { font-size:72px; font-weight:700; line-height:1; }
+  .recap .card .ico { position:absolute; right:40px; top:40px; }
+  .recap .card .tx { margin-top:auto; font-size:44px; line-height:1.4; font-weight:700; word-break:auto-phrase; }
+  .recap .card .tx mark { color:#fff; background:none; text-decoration:underline; text-decoration-color:var(--focus); text-decoration-thickness:5px; text-underline-offset:10px; padding:0; }
+  .recap .card small { display:block; margin-top:22px; padding-top:22px; border-top:1px solid rgba(255,255,255,.45); font-size:28px; line-height:1.5; font-weight:400; color:#fff; opacity:.92; }
+
+  /* ending: グラレコの全景 */
+  #ending .img { left:300px; top:64px; width:1320px; height:742px; overflow:hidden; border:1px solid var(--line); background:#fff; }
+  #ending .img img { width:100%; height:100%; display:block; animation:kb 14s linear both; transform-origin:50% 40%; }
+  #ending .msg { left:0; right:0; top:846px; text-align:center; font-size:50px; font-weight:700; color:var(--blue); }
+  #ending .msg2 { left:0; right:0; top:926px; text-align:center; font-size:30px; color:var(--sub); }
+
+  /* outro: 締め */
+  #outro .kick { left:120px; top:110px; color:var(--blue); }
+  #outro h1 { left:120px; top:160px; margin:0; font-size:84px; font-weight:700; line-height:1.25; width:1680px; }
+  #outro .thx { left:124px; top:290px; font-size:32px; color:var(--sub); }
+  #outro .board { left:120px; top:370px; width:1680px; display:flex; gap:36px; align-items:stretch; }
+  #outro .board .l { flex:1; background:var(--beige); border-radius:12px; padding:40px 48px; }
+  #outro .board .tag { display:inline-block; color:#fff; background:var(--blue); font-size:26px; padding:4px 20px; margin-right:18px; font-weight:700; border-radius:8px; }
+  #outro .board .lead { font-size:30px; color:var(--sub); }
+  #outro .board .hl { font-size:48px; font-weight:700; margin-top:24px; line-height:1.35; }
+  #outro .board .hl b { color:var(--blue); }
+  #outro .roles { flex:0 0 560px; display:flex; flex-direction:column; gap:24px; }
+  #outro .role { flex:1; display:flex; align-items:center; gap:24px; padding:20px 30px; border-radius:12px; border:3px solid var(--blue); font-size:34px; font-weight:700; color:var(--blue); }
+  #outro .role small { display:block; font-size:24px; color:var(--sub); font-weight:400; margin-top:4px; }
+  #outro .bye { left:120px; top:800px; font-size:44px; font-weight:700; }
+  #outro.nob .kick { top:250px; } #outro.nob h1 { top:300px; font-size:100px; } #outro.nob .thx { top:440px; }
+  #outro .bar2 { left:120px; top:570px; width:120px; height:6px; background:var(--blue); }
+  #outro .credit { left:120px; bottom:40px; font-size:22px; color:#fff; }
+
+  /* thumb: 動画のサムネイル(先頭フレーム)。表紙の体裁 */
+  #thumb .kick { left:120px; top:120px; color:var(--blue); font-size:40px; }
+  #thumb h1 { left:120px; top:190px; width:1640px; margin:0; font-size:104px; line-height:1.24; font-weight:700; }
+  #thumb .meta { left:124px; font-size:36px; color:var(--sub); }
+  #thumb .topics { left:120px; right:120px; bottom:250px; display:flex; flex-wrap:wrap; gap:16px; }
+  #thumb .topics > span { display:flex; align-items:center; gap:14px; font-size:32px; font-weight:700; padding:10px 28px 10px 12px; border-radius:8px; background:var(--beige); white-space:nowrap; }
+  #thumb .topics .num { width:46px; height:46px; font-size:24px; color:#fff; background:var(--blue); }
+  #thumb .badge { right:96px; bottom:56px; font-size:40px; font-weight:700; color:#fff; letter-spacing:.08em; }
+</style>
+
+<section id="opening"></section>
+<section id="chapter" class="chap"></section>
+<section id="recap" class="recap"></section>
+<section id="ending"></section>
+<section id="outro"></section>
+<section id="thumb"></section>
+
+<script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const id = q.id || "opening", CH = EP.chapters, ch = CH[(+q.ch || 1) - 1];
+  const ND = +q.nd || 8;
+  const el = document.getElementById(id);
+  el.classList.add("on");
+  const s1 = (x) => x.toFixed(2) + "s";
+  const name = `${EP.label} ${EP.number || ""}`.trim();
+  // 題: series があれば series、なければ label + number。series があるときは label + number を小見出しにする
+  const big = EP.series || name, kick = EP.series ? name : "";
+  const foot = `<div class="foot in" style="--d:.2s">${name}</div>`;
+
+  if (id === "opening") {
+    const step = Math.max(0.6, (ND * 0.7) / Math.max(CH.length, 1));
+    el.innerHTML = `<div class="grad in" style="height:300px"></div>` +
+      (kick ? `<div class="abs kick in">${kick}</div>` : "") +
+      `<h1 class="abs up" style="--d:.2s">${big}</h1>
+      <div class="abs date in" style="--d:.5s">${EP.date || ""}</div>
+      <div class="abs agenda in" style="--d:${s1(ND * 0.12)}"><h3>今回の章</h3>` +
+      CH.map((c, i) => `<div class="ag up" style="--d:${s1(ND * 0.18 + 0.3 + i * step)}"><span class="num">${c.n}</span><span>${c.short || c.title}</span>${c.who ? `<span class="who">${c.who}</span>` : ""}</div>`).join("") +
+      `</div>${EP.badge ? `<div class="abs badge in" style="--d:.8s">${EP.badge}</div>` : ""}`;
+  }
+  if (id === "chapter") {
+    el.innerHTML = `<div class="abs big in">${ch.n}</div>
+      <div class="abs kick in" style="--d:.1s">第 ${ch.n} 章${ch.who ? "　" + ch.who : ""}</div>
+      <div class="abs bar grow" style="--d:.2s"></div>
+      <h1 class="abs up" style="--d:.35s">${ch.title}</h1>
+      <div class="abs sub up" style="--d:.7s">${ch.sub_card || ch.sub || ""}</div>` + foot;
+  }
+  if (id === "recap") {
+    const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26);
+    el.innerHTML = `<div class="abs kick in">第 ${ch.n} 章のまとめ</div>
+      <h2 class="abs ttl-b in" style="--d:.1s">${ch.recap_title || ch.title}</h2>
+      <div class="abs cards">` +
+      items.map((r, i) => `
+        <div class="card up" style="--d:${s1(0.3 + i * step)}">
+          <div class="n">${i + 1}</div>
+          <i data-ico="${r.icon}" data-s="84" data-c="#ffffff"></i>
+          <div class="tx">${r.text}<small>${r.sub || ""}</small></div>
+        </div>`).join("") + `</div>` + foot;
+  }
+  if (id === "ending") {
+    const e = EP.ending || {};
+    el.innerHTML = `
+      <div class="abs img in"><img src="${q.img || ""}"></div>
+      <div class="abs msg up" style="--d:.6s">${e.message || ""}</div>
+      <div class="abs msg2 up" style="--d:1.0s">${e.sub || ""}</div>`;
+  }
+  if (id === "outro") {
+    const o = EP.outro || {}, b = o.board, roles = (b && b.roles) || [];
+    if (!b) el.classList.add("nob");
+    el.innerHTML = `<div class="grad in" style="height:200px"></div>
+      <div class="abs kick in">${name}</div>
+      <h1 class="abs up" style="--d:.1s">${o.headline || ""}</h1>
+      <div class="abs thx up" style="--d:.4s">${o.thanks || ""}</div>` +
+      (b ? `<div class="abs board up" style="--d:${s1(ND * 0.25)}">
+        <div class="l"><div><span class="tag">${b.tag || ""}</span><span class="lead">${b.lead || ""}</span></div>
+        <div class="hl">${b.text || ""}</div></div>
+        ${roles.length ? `<div class="roles">${roles.slice(0, 2).map((r, i) => `<div class="role up" style="--d:${s1(ND * (0.5 + 0.12 * i))}"><i data-ico="${r.icon}" data-s="64" data-c="blue"></i><div>${r.name}<small>${r.sub || ""}</small></div></div>`).join("")}</div>` : ""}
+      </div>` : "") +
+      `${b ? "" : `<div class="abs bar2 grow" style="--d:${s1(ND * 0.6)}"></div>`}<div class="abs bye up" style="${b ? "" : "top:610px;font-size:56px;"}--d:${s1(ND * 0.7)}">${o.bye || ""}</div>
+      ${EP.credit ? `<div class="abs credit">${EP.credit}</div>` : ""}`;
+  }
+  if (id === "thumb") {
+    el.innerHTML = `<div class="grad" style="height:220px"></div>` +
+      (kick ? `<div class="abs kick">${kick}</div>` : "") +
+      `<h1 class="abs">${big}</h1>
+      <div class="abs meta">${EP.date || ""}</div>
+      <div class="abs topics">${CH.map((c) => `<span><span class="num">${c.n}</span>${c.short || c.who || c.title}</span>`).join("")}</div>
+      ${EP.badge ? `<div class="abs badge">${EP.badge}</div>` : ""}`;
+  }
+
+  // 章の中扉: 副題を題の下に置く(題の行数で位置が変わる)
+  const place = () => {
+    if (id === "chapter") {
+      const h = el.querySelector("h1"), s = el.querySelector(".sub");
+      s.style.top = h.offsetTop + h.offsetHeight + 28 + "px";
+    }
+    if (id === "opening") {
+      // 題が 4 行以上になるなら縮める。日付は題の下に置く
+      const h = el.querySelector("h1");
+      for (let fs = 84; h.offsetHeight > fs * 1.28 * 3 + 4 && fs > 56; ) { fs -= 4; h.style.fontSize = fs + "px"; }
+      el.querySelector(".date").style.top = h.offsetTop + h.offsetHeight + 28 + "px";
+    }
+    if (id === "thumb") {
+      // サムネイルの題は 3 行まで。収まらなければ縮める。日付は題の下に置く
+      const h = el.querySelector("h1");
+      for (let fs = 104; h.offsetHeight > fs * 1.24 * 3 + 4 && fs > 64; ) { fs -= 4; h.style.fontSize = fs + "px"; }
+      el.querySelector(".meta").style.top = h.offsetTop + h.offsetHeight + 24 + "px";
+    }
+  };
+
+  document.fonts.ready.then(() => document.fonts.load('700 16px "Noto Sans JP"', "あ")).then(async () => {
+    mountIcons();
+    place();
+    await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
+    const anims = document.getAnimations();
+    anims.forEach((a) => a.pause());
+    window.seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
+    window.END = Math.max(0, ...anims.filter((a) => a.effect.getComputedTiming().iterations === 1 && a.animationName !== "kb").map((a) => a.effect.getComputedTiming().endTime));
+    seek(0);
+    window.READY = true;
+  });
+</script>
+</html>

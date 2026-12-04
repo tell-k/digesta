@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6", "playwright>=1.48", "pillow>=10", "numpy>=1.26"]
+# dependencies = ["pyyaml>=6", "playwright>=1.48", "pillow>=10", "numpy>=1.26", "fonttools>=4.47"]
 # ///
 """会議の録画と文字起こしから、議事録・グラレコ画像・ダイジェスト動画を作るビルドツール。
 
@@ -75,6 +75,7 @@ DEFAULTS = {
     "wipe_sub_x": 850,  # ワイプがあるときの、録画がない話題(スライド)の字幕の中心の x(ワイプなしなら 960)
     "wipe_name": "",  # ワイプのキャラクターの名前。narration.md に ## intro(自己紹介)があるとき、オープニングの間だけ名札に出す
     "card_subs": True,  # カード(オープニング・章・まとめ・締め)のナレーションを字幕にする。カードを少し縮めて下に字幕の帯を作る
+    "card_subs_overlay": False,  # カードを縮めず、白い縁取りの字幕をカードの下の方に重ねる(layout: full と同じ出し方。左右と下の余白が出ない)
     "wipe_bg": "#dcebf7",  # ワイプの窓の背景色
     "wipe_ring": "#ffffff",  # ワイプの縁の色
     # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
@@ -248,6 +249,8 @@ class Ep:
         if self.cfg["layout"] not in ("frame", "full"):
             die(f"設定 layout は frame か full(いまは {self.cfg['layout']!r})")
         self.full = self.cfg["layout"] == "full"
+        # カードの字幕を、カードを縮めずに重ねるか(全画面では常に重ねる)
+        self.card_overlay = self.full or bool(self.cfg["card_subs_overlay"])
         fc = self.cfg["full_cards"]
         self.full_cards = {x.strip() for x in (fc if isinstance(fc, list) else str(fc).split(",")) if x.strip()}
         # 全画面の字幕: 白い文字に黒い縁と薄い影(背景の色を選ばない)
@@ -369,21 +372,52 @@ class Ep:
 
 
 # ---------- 準備 ----------
+def fetch_font(gdir, fn):
+    """google/fonts の ofl/<gdir>/<fn> を FONT_CACHE に取る"""
+    p = FONT_CACHE / fn
+    if p.exists() and p.stat().st_size > 100_000:
+        return p
+    for _ in range(3):
+        try:
+            urllib.request.urlretrieve(f"https://raw.githubusercontent.com/google/fonts/main/ofl/{gdir}/{urllib.parse.quote(fn)}", p)
+        except Exception:
+            pass
+        if p.exists() and p.stat().st_size > 100_000:
+            return p
+    die(f"フォントを取得できない: {fn}")
+
+
+def instance_font(src, dst, family, weight):
+    """可変フォント src から、太さ weight の静的なフォントを dst に作る。
+    字幕(libass)は可変フォントを読まないので、静的なファイルにして名前(family + 太さの名前)を付け直す"""
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+    sub = {100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black"}[int(weight)]
+    f = instancer.instantiateVariableFont(TTFont(src), {"wght": int(weight)})
+    name, ps = f["name"], family.replace(" ", "") + "-" + sub
+    for nid in (16, 17, 21, 22, 25):
+        name.removeNames(nameID=nid)
+    rib = sub in ("Regular", "Bold")  # 1/2 の名前は Regular / Bold / Italic / Bold Italic だけ。ほかの太さは family に含める
+    for nid, val in {1: family if rib else f"{family} {sub}", 2: sub if rib else "Regular", 4: f"{family} {sub}", 6: ps, 16: family, 17: sub}.items():
+        name.setName(val, nid, 3, 1, 0x409); name.setName(val, nid, 1, 0, 0)
+    f["OS/2"].usWeightClass = int(weight)
+    f["OS/2"].fsSelection = (f["OS/2"].fsSelection & ~0b1100001) | (0b100000 if sub == "Bold" else 0b1000000 if sub == "Regular" else 0)
+    f["head"].macStyle = 1 if sub == "Bold" else 0
+    f.save(dst)
+
+
 def ensure_fonts(fonts):
+    """style.yaml の fonts を FONT_CACHE に揃える。値は [google/fonts のフォルダ, family, 太さ] か、
+    [フォルダ, family, 太さ, 可変フォントのファイル名](google/fonts に可変フォントしかないとき。その太さの静的なファイルを作る)"""
     FONT_CACHE.mkdir(parents=True, exist_ok=True)
-    for fn, (gdir, _, _) in fonts.items():
+    for fn, (gdir, fam, w, *var) in fonts.items():
         p = FONT_CACHE / fn
         if p.exists() and p.stat().st_size > 100_000:
             continue
-        for _ in range(3):
-            try:
-                urllib.request.urlretrieve(f"https://raw.githubusercontent.com/google/fonts/main/ofl/{gdir}/{fn}", p)
-            except Exception:
-                pass
-            if p.exists() and p.stat().st_size > 100_000:
-                break
+        if var:
+            instance_font(fetch_font(gdir, var[0]), p, fam, w)
         else:
-            die(f"フォントを取得できない: {fn}")
+            fetch_font(gdir, fn)
 
 
 def sync_lib(ep, with_episode=True):
@@ -398,7 +432,7 @@ def sync_lib(ep, with_episode=True):
             shutil.copy(f, ep.lib / f.name)
     if not (ep.style_dir / "slide.html").exists():  # 録画がない話題のスライド。スタイルに無ければ共通の雛形を使う
         shutil.copy(SKILL / "assets/slide.html", ep.lib / "slide.html")
-    css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n' for fn, (_, fam, w) in ep.fonts.items())
+    css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n' for fn, (_, fam, w, *_) in ep.fonts.items())
     (ep.lib / "fonts.css").write_text(css, encoding="utf-8")
     # 会議ごとの追加イラスト: icons.<style>.js があればそれを、なければ icons.js を lib/icons.js として使う
     icons = ep.digest / "icons.js"
@@ -1374,7 +1408,7 @@ def wipe_foot_css(ep, name, csubs):
     main, cards = wipe_positions(ep)
     x, y = cards.get(name, cards.get("default", main))
     r = int(ep.cfg["wipe_size"]) / 2 + 8  # 縁と影の分
-    k, ox = (1690 / 1920, 115) if csubs else (1, 0)  # 字幕の帯: 1690x950 に縮めて x=115 に置く
+    k, ox = (1690 / 1920, 115) if csubs and not ep.card_overlay else (1, 0)  # 字幕の帯: 1690x950 に縮めて x=115 に置く
     if (y + r) / k < 1080 - 140:  # フッターは下端から 140px 以内
         return ""
     return f".foot {{ right: {round(1920 - (x - r - ox) / k + 16)}px !important; }}"
@@ -2001,7 +2035,7 @@ def cmd_video(ep, a):
         out = seg / f"c_{name}.mkv"
         csubs = bool(ep.cfg["card_subs"]) and has_narr
         foot_css = wipe_foot_css(ep, name, csubs)
-        key = sha("card", libkey, used, h, tail, ep.fps, name == last_card, ep.full, hashlib.sha256(wav.read_bytes()).hexdigest() if has_narr else nd,
+        key = sha("card", libkey, used, h, tail, ep.fps, name == last_card, ep.full, ep.card_overlay, hashlib.sha256(wav.read_bytes()).hexdigest() if has_narr else nd,
                   img.stat().st_mtime if name == "ending" else 0, ep.paper, "thumb2" if name == "opening" else "",
                   (ep.card_ass_head, narr.get(name)) if csubs else "", foot_css)
         if a.force or not fresh(out, key):
@@ -2025,16 +2059,16 @@ def cmd_video(ep, a):
             sub = ""
             if csubs:
                 # ナレーションの字幕: カードを 88% に縮めて上に寄せ、下にできた帯に出す(カードの文字と重ならない)
-                # layout: full では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
+                # layout: full か card_subs_overlay では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
                 lines = sub_lines(narr[name]); total_chars = sum(len(x) for x in lines) or 1
-                ass, at = (ep.full_ass_head if ep.full else ep.card_ass_head), 0.5
+                ass, at = (ep.full_ass_head if ep.card_overlay else ep.card_ass_head), 0.5
                 for x in lines:
                     span = nd * len(x) / total_chars
-                    style_, pos = ("Full", "960,1000") if ep.full else ("Narr", "960,1015")
+                    style_, pos = ("Full", "960,1000") if ep.card_overlay else ("Narr", "960,1015")
                     ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{style_},,0,0,0,,{{\\pos({pos})}}{x}\n"
                     at += span
                 (seg / f"c_{name}.ass").write_text(ass, encoding="utf-8")
-                shrink = "" if ep.full else f",scale=1690:950:flags=lanczos,pad=1920:1080:115:0:color={ep.paper}"
+                shrink = "" if ep.card_overlay else f",scale=1690:950:flags=lanczos,pad=1920:1080:115:0:color={ep.paper}"
                 sub = f"{shrink},subtitles=seg/c_{name}.ass:fontsdir={FONT_CACHE},format=rgb24"
             base = f"[0:v]scale=in_color_matrix=bt601:in_range=pc:out_range=pc,format=rgb24{sub},fade=t=out:st={d - fo:.3f}:d={fo}:color={ep.paper}"
             thumb_in = []

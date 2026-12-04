@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- civic: 録画がない話題で、本編の枠に映すスライド(1344x756)。#ch=1&topic=0 で章と話題を指定し、cuts.yaml の slide を描く。
+     行政の説明資料の組み方: 左上に黒い小見出し(label)、その下に青い太字の題、本文は白地に細い罫線。強調(mark)は青の太字 -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --blue:#0017c1; --beige:#f3eee6; --ink:#1a1a1a; --sub:#4d4d4d; --gray:#767676; --line:#cccccc; }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { width:1344px; height:756px; overflow:hidden; background:#fff; color:var(--ink); font-family:"Noto Sans JP", sans-serif; letter-spacing:.02em; }
+  #s { position:absolute; inset:0; padding:52px 72px 44px 72px; display:flex; flex-direction:column; }
+  .label { font-size:22px; font-weight:700; color:var(--ink); margin-bottom:10px; }
+  h1, h2.ih { font-size:48px; line-height:1.35; margin:0 0 34px; font-weight:700; color:var(--blue); word-break:auto-phrase; }
+  h2.ih { font-size:40px; margin-bottom:22px; }
+  mark { background:linear-gradient(transparent 64%, #d9e6ff 64%); color:var(--blue); font-weight:700; padding:0 2px; }
+  h1 mark, h2 mark { color:inherit; }
+  ul { margin:0; padding:0; display:flex; flex-direction:column; }
+  li { list-style:none; font-size:34px; line-height:1.5; padding:18px 0 18px 40px; position:relative; border-top:1px solid var(--line); font-weight:400; }
+  li:last-child { border-bottom:1px solid var(--line); }
+  li::before { content:""; position:absolute; left:6px; top:36px; width:12px; height:12px; background:var(--blue); }
+  .note { margin-top:auto; font-size:22px; color:var(--sub); }
+  /* kind: shot(記事の画面)/ image(記事の図や gif) */
+  .row { display:flex; gap:44px; flex:1; min-height:0; }
+  .browser { flex:0 0 760px; height:500px; overflow:hidden; background:#fff; border:1px solid var(--line); display:flex; flex-direction:column; }
+  .bar { height:34px; flex:0 0 34px; background:#f2f2f2; display:flex; align-items:center; gap:8px; padding:0 14px; border-bottom:1px solid var(--line); }
+  .bar i { width:12px; height:12px; border-radius:50%; background:#cccccc; }
+  .bar span { margin-left:10px; font-size:16px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .browser img { width:100%; flex:1; min-height:0; object-fit:cover; object-position:top; display:block; }
+  .side { flex:1; display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .side h2 { font-size:34px; line-height:1.4; margin:0; font-weight:700; color:var(--blue); word-break:auto-phrase; }
+  .meta { font-size:22px; color:var(--sub); }
+  .buzz { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
+  .buzz span { font-size:24px; font-weight:700; padding:6px 16px; border-radius:8px; background:var(--beige); color:var(--blue); }
+  .url { margin-top:18px; font-size:20px; color:var(--sub); word-break:break-all; }
+  .url b { color:var(--blue); margin-right:10px; }
+  .fig { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .fig img { max-width:100%; max-height:100%; flex:1; min-height:0; object-fit:contain; width:100%; }
+  .cap { font-size:24px; margin-top:12px; text-align:center; color:var(--sub); }
+  .row ul { flex:0 0 40%; justify-content:center; }
+  .row li { font-size:28px; }
+  .row li::before { top:30px; }
+</style>
+<div id="s"></div>
+<script src="episode.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const ch = EP.chapters[(+q.ch || 1) - 1], tp = ch.topics[+q.topic || 0], slide = (tp.slides ? tp.slides[+q.s || 0] : tp.slide) || {};
+  const kind = slide.kind || "text";
+  const pts = (slide.points || []).length ? `<ul>${slide.points.map((p) => `<li>${p}</li>`).join("")}</ul>` : "";
+  const label = slide.label ? `<div class="label">${slide.label}</div>` : "";
+  let html;
+  if (kind === "shot") {
+    html = label + `<div class="row"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>${slide.url || ""}</span></div><img src="../${slide.image}"></div>` +
+      `<div class="side">${slide.title ? `<h2>${slide.title}</h2>` : ""}${slide.meta ? `<div class="meta">${slide.meta}</div>` : ""}` +
+      `${(slide.buzz || []).length ? `<div class="buzz">${slide.buzz.map((x) => `<span>${x}</span>`).join("")}</div>` : ""}</div></div>` +
+      `<div class="url"><b>URL</b>${slide.url || ""}</div>`;
+  } else if (kind === "image") {
+    const fig = `<div class="fig"><img id="fig" src="../${slide.image}">${slide.caption ? `<div class="cap">${slide.caption}</div>` : ""}</div>`;
+    html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + (pts ? `<div class="row">${fig}${pts}</div>` : fig) +
+      (slide.source || slide.note ? `<div class="note">${slide.source ? "出典: " + slide.source : slide.note}</div>` : "");
+  } else {
+    html = label + (slide.heading ? `<h1>${slide.heading}</h1>` : "") + pts + (slide.note ? `<div class="note">${slide.note}</div>` : "");
+  }
+  document.getElementById("s").innerHTML = html;
+  // 入りきらないときは文字を縮める
+  const s = document.getElementById("s");
+  const fit = () => { for (let k = 1; k > 0.6 && s.scrollHeight > s.clientHeight + 1; k -= 0.04) s.querySelectorAll("h1,li,.label,.note").forEach((el) => (el.style.zoom = k)); };
+  document.fonts.ready.then(() => document.fonts.load('700 16px "Noto Sans JP"', "あ")).then(() => { fit(); return Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r)))); }).then(() => { window.READY = true; });
+</script>
+</html>

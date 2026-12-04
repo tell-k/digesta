@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- civic スタイルの本編の枠(スライド部分が透明な 1920x1080)。白地、細い罫線のスライド窓、右に生成りの章の欄(今の記事は青い面に白抜き)、下に生成りの字幕欄。#ch=1&topic=0 で章と話題を指定 -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --blue:#0017c1; --beige:#f3eee6; --ink:#1a1a1a; --sub:#4d4d4d; --gray:#767676; --line:#cccccc; }
+  * { box-sizing:border-box; } html,body { margin:0; background:transparent; }
+  body { width:1920px; height:1080px; overflow:hidden; color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:400; position:relative; letter-spacing:.02em; }
+  /* スライドの窓: 穴の外側を、大きな影で白く塗る */
+  #hole { position:absolute; left:44px; top:104px; width:1344px; height:756px; box-shadow:0 0 0 2400px #fff; }
+  #frame { position:absolute; left:43px; top:103px; width:1346px; height:758px; border:1px solid var(--line); }
+  #top { position:absolute; left:44px; top:22px; right:44px; height:60px; display:flex; align-items:center; gap:22px; }
+  #top h1 { font-size:30px; margin:0; font-weight:700; white-space:nowrap; }
+  #top .dg { font-size:20px; font-weight:700; color:var(--blue); white-space:nowrap; }
+  #steps { margin-left:auto; display:flex; gap:30px; font-size:20px; height:60px; }
+  #steps span { display:flex; align-items:center; gap:10px; color:var(--gray); white-space:nowrap; font-weight:700; border-bottom:4px solid transparent; }
+  #steps span i { font-style:normal; width:30px; height:30px; border-radius:50%; border:2px solid currentColor; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  #steps span.on { color:var(--blue); border-bottom-color:var(--blue); }
+  #side { position:absolute; left:1420px; top:104px; width:456px; height:756px; background:var(--beige); border-radius:12px; padding:30px 28px 0; }
+  #side .k { font-size:20px; font-weight:700; color:var(--blue); }
+  #side .ttl { font-size:32px; line-height:1.35; margin-top:6px; font-weight:700; word-break:auto-phrase; }
+  #side .sub { font-size:19px; color:var(--sub); line-height:1.5; margin-top:8px; }
+  #side h3 { font-size:17px; margin:26px 0 10px; font-weight:700; color:var(--gray); letter-spacing:.12em; }
+  #side ul { margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  #side li { list-style:none; font-size:22px; line-height:1.35; padding:12px 14px 12px 56px; position:relative; color:var(--gray); font-weight:700; border-radius:8px; background:#fff; }
+  #side li.done { color:var(--sub); }
+  #side li.on { color:#fff; background:var(--blue); }
+  #side li::before { content:attr(data-n); position:absolute; left:14px; top:11px; width:30px; height:30px; font-size:16px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid currentColor; font-weight:700; }
+  #side .icons { position:absolute; left:0; right:0; bottom:24px; display:flex; justify-content:center; gap:36px; }
+  #cap { position:absolute; left:44px; top:886px; width:1832px; height:172px; background:var(--beige); border-radius:12px; }
+  #cap::before { content:""; position:absolute; left:0; top:30px; bottom:30px; width:6px; background:var(--blue); }
+</style>
+<div id="hole"></div>
+<div id="frame"></div>
+<div id="top"><h1 id="h1"></h1><span class="dg" id="dg"></span><div id="steps"></div></div>
+<div id="side"></div>
+<div id="cap"></div>
+<script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const CH = EP.chapters, ch = CH[(+q.ch || 1) - 1], topic = +q.topic || 0;
+  document.getElementById("h1").textContent = `${EP.label} ${EP.number || ""}`.trim();
+  document.getElementById("dg").textContent = EP.badge || "";
+  document.getElementById("steps").innerHTML = CH.map((c) => `<span class="${c.n === ch.n ? "on" : ""}"><i>${c.n}</i>${c.short || c.who || c.title}</span>`).join("");
+  const icons = ch.topics[topic].icons || [];
+  document.getElementById("side").innerHTML = `
+    <div class="k">第 ${ch.n} 章${ch.who ? "　" + ch.who : ""}</div>
+    <div class="ttl">${ch.title}</div><div class="sub">${ch.sub || ""}</div>
+    <h3>この章の話題</h3>
+    <ul>${ch.topics.map((t, i) => `<li data-n="${i + 1}" class="${i === topic ? "on" : i < topic ? "done" : ""}">${t.title}</li>`).join("")}</ul>
+    <div class="icons">${icons.map((n) => `<i data-ico="${n}" data-s="${icons.length > 1 ? 96 : 116}" data-c="blue"></i>`).join("")}</div>`;
+  document.fonts.ready.then(() => document.fonts.load('700 16px "Noto Sans JP"', "あ")).then(() => { mountIcons(); window.READY = true; });
+</script>
+</html>
