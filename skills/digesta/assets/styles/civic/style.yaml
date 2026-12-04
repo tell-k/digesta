@@ -1,0 +1,21 @@
+# civic: 行政の報告資料のような、白地に濃い青 1 色と生成り(ベージュ)の面で組む端正なスタイル。
+# 色・書体・角丸・余白は、デジタル庁デザインシステム(DADS)の値をもとにしている。
+#   出典: デジタル庁デザインシステムウェブサイト https://design.digital.go.jp/dads/ をもとに digesta で作成(値を選んで組み替えたもの。デジタル庁が作ったものではない)
+#   色の値: @digital-go-jp/design-tokens 2.1.0(MIT License)の primitive カラー(blue-900 #0017c1 など)
+#   書体: Noto Sans JP(SIL Open Font License 1.1)。google/fonts の可変フォントから、太さごとの静的なファイルを作って使う
+# 生成りの面(#f3eee6)は DADS のトークンにはない。行政の説明資料でよく使われる組み合わせに合わせた
+# ロゴ、省庁名、紋章は入れない
+name: civic
+description: 白地に濃い青(DADS の blue-900)1 色と生成りの面。Noto Sans JP、小さな見出しの上に青い太字の題、角丸は小さめ。人物なし、ピクトグラムは青の線画。報告会・説明会・定例など、端正に見せたい場面向け
+fonts:
+  NotoSansJP-Regular.ttf: [notosansjp, Noto Sans JP, 400, "NotoSansJP[wght].ttf"]
+  NotoSansJP-Medium.ttf: [notosansjp, Noto Sans JP, 500, "NotoSansJP[wght].ttf"]
+  NotoSansJP-Bold.ttf: [notosansjp, Noto Sans JP, 700, "NotoSansJP[wght].ttf"]
+  NotoSansJP-Black.ttf: [notosansjp, Noto Sans JP, 900, "NotoSansJP[wght].ttf"]
+subtitle_font: Noto Sans JP Bold
+paper: 0xffffff
+bgm_prompt: >-
+  Create a 3-minute instrumental background track for a clear, trustworthy briefing video that explains recent updates.
+  Calm and modern: soft felt piano, light marimba plucks, warm low strings pad. No drums, no percussion, no shaker, no claps.
+  Around 72 BPM, major key, sparse slow chords in the low-mid register with long soft notes and no lead melody, steady and even from start to finish with no build-ups or drops, so narration can sit on top and the track still sounds natural when the video is played at 1.5x or 2x speed.
+  Instrumental only, no vocals, no spoken words. Smooth beginning and a soft natural ending.
