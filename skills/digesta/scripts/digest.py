@@ -632,7 +632,8 @@ def cmd_frames(ep, a):
         die("先に video を実行する")
     order = re.findall(r"'(.+)\.mkv'", lst.read_text(encoding="utf-8"))
     starts = {m.group(2): m.group(1) for m in re.finditer(r"^\s*(\d+:\d\d\.\d\d)\s+(\S+) ", (ep.work / "timeline.txt").read_text(encoding="utf-8"), re.M)} if (ep.work / "timeline.txt").exists() else {}
-    tmp = ep.work / "frames"; tmp.mkdir(exist_ok=True)
+    # work/frames は video のスライド・枠のキャッシュなので使わない(消すと次の video で全スライドを撮り直す)
+    tmp = ep.work / "frames_sheet"; tmp.mkdir(exist_ok=True)
     for f in tmp.glob("*.png"):
         f.unlink()
     tiles = []
