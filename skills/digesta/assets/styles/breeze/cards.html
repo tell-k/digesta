@@ -24,7 +24,6 @@
   .head { position:absolute; left:96px; right:96px; top:56px; height:64px; display:flex; align-items:center; gap:22px; }
   .head .k { font-size:22px; color:#fff; background:#2f6fe4; letter-spacing:.18em; font-weight:700; padding:6px 22px 6px 26px; border-radius:999px; }
   .head .t { font-size:30px; font-weight:700; }
-  .foot { position:absolute; left:96px; right:96px; bottom:44px; display:flex; justify-content:space-between; font-size:24px; color:#8b93a7; }
   .panel { background:#ffffff; color:#1f2a44; border-radius:28px; box-shadow:0 10px 30px rgba(31,42,68,.08); }
   .n { border-radius:50%; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900; flex:none; }
 
@@ -110,7 +109,6 @@
     <div class="blob in" style="left:-120px;bottom:-180px;width:420px;height:420px;background:${c2}"></div>
     <div class="dots in" style="right:120px;bottom:70px;width:280px;height:140px"></div>`;
   const head = (k, t, c) => `<div class="head in"><span class="k" style="${c ? "background:" + c : ""}">${k}</span><span class="t">${t || ""}</span></div>`;
-  const foot = `<div class="foot in" style="--d:.2s"><span>${EP.series || ""}</span><span>${EP.label} ${EP.number || ""} ${EP.badge}</span></div>`;
   const P = (c) => PAL[c] || PAL.blue;
 
   if (id === "opening") {
@@ -121,7 +119,7 @@
       <div class="abs date in" style="--d:.5s">${[EP.series, EP.date].filter(Boolean).join("　")}</div>
       <div class="abs agenda panel up" style="--d:${s1(ND * 0.15)}"><h3>AGENDA</h3>` +
       CH.map((c, i) => `<div class="ag up" style="--d:${s1(ND * 0.2 + 0.3 + i * step)}"><span class="n" style="background:${P(c.color).hex}">${c.n}</span><span>${c.title}</span>${c.who ? `<span class="who">${c.who}</span>` : ""}</div>`).join("") +
-      `</div>` + foot;
+      `</div>`;
   }
   if (id === "chapter") {
     el.innerHTML = deco(pal.tint, "#fff3cc") + head("CHAPTER", `${EP.label} ${EP.number || ""}`, pal.hex) + `
@@ -130,7 +128,7 @@
         ${ch.who ? `<div class="who up" style="--d:.4s;background:${pal.tint};color:${pal.hex}">${ch.who}</div>` : ""}
         <div class="ttl up" style="--d:.5s">${ch.title}</div>
         <div class="sub up" style="--d:.8s">${ch.sub_card || ch.sub || ""}</div>
-      </div>` + foot;
+      </div>`;
   }
   if (id === "recap") {
     const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26);
@@ -141,7 +139,7 @@
         <span class="n" style="background:${pal.hex}">${i + 1}</span>
         <i data-ico="${r.icon}" data-s="84" data-c="${ch.color}"></i>
         <div class="tx">${r.text}<small>${r.sub || ""}</small></div>
-      </div>`).join("") + `</div>` + foot;
+      </div>`).join("") + `</div>`;
   }
   if (id === "ending") {
     const e = EP.ending || {};
