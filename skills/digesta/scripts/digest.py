@@ -74,8 +74,8 @@ DEFAULTS = {
     "wipe_pos_card": "1780,945",
     "wipe_sub_x": 850,  # ワイプがあるときの、録画がない話題(スライド)の字幕の中心の x(ワイプなしなら 960)
     "wipe_name": "",  # ワイプのキャラクターの名前。narration.md に ## intro(自己紹介)があるとき、オープニングの間だけ名札に出す
-    "card_subs": True,  # カード(オープニング・章・まとめ・締め)のナレーションを字幕にする。カードを少し縮めて下に字幕の帯を作る
-    "card_subs_overlay": False,  # カードを縮めず、白い縁取りの字幕をカードの下の方に重ねる(layout: full と同じ出し方。左右と下の余白が出ない)
+    "card_subs": True,  # カード(オープニング・章・まとめ・締め)のナレーションを字幕にする
+    "card_subs_overlay": True,  # カードを縮めず、白い縁取りの字幕をカードの下の方に重ねる(layout: full と同じ出し方)。false ならカードを少し縮めて下に字幕の帯を作る(左右と下に余白が出る)
     "wipe_bg": "#dcebf7",  # ワイプの窓の背景色
     "wipe_ring": "#ffffff",  # ワイプの縁の色
     # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
@@ -425,13 +425,16 @@ def sync_lib(ep, with_episode=True):
     ensure_fonts(ep.fonts)
     ep.lib.mkdir(parents=True, exist_ok=True)
     for f in ep.lib.iterdir():  # 別のスタイルの残骸を消す
-        if f.name not in ("fonts.css", "episode.js", "icons.js", "slide.html") and not (ep.style_dir / f.name).exists():
+        if f.name not in ("fonts.css", "episode.js", "icons.js", "slide.html", "diagram.js") and not (ep.style_dir / f.name).exists():
             f.unlink()
     for f in ep.style_dir.iterdir():
         if not (ep.lib / f.name).exists() or (ep.lib / f.name).read_bytes() != f.read_bytes():
             shutil.copy(f, ep.lib / f.name)
     if not (ep.style_dir / "slide.html").exists():  # 録画がない話題のスライド。スタイルに無ければ共通の雛形を使う
         shutil.copy(SKILL / "assets/slide.html", ep.lib / "slide.html")
+    diagram = SKILL / "assets/diagram.js"  # 図解のスライド(cycle / hub / layers / matrix)。どのスタイルの slide.html も使う
+    if not (ep.lib / "diagram.js").exists() or (ep.lib / "diagram.js").read_bytes() != diagram.read_bytes():
+        shutil.copy(diagram, ep.lib / "diagram.js")
     css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n' for fn, (_, fam, w, *_) in ep.fonts.items())
     (ep.lib / "fonts.css").write_text(css, encoding="utf-8")
     # 会議ごとの追加イラスト: icons.<style>.js があればそれを、なければ icons.js を lib/icons.js として使う
@@ -442,7 +445,7 @@ def sync_lib(ep, with_episode=True):
     src_icons = styled if styled.exists() else icons
     if not (ep.lib / "icons.js").exists() or (ep.lib / "icons.js").read_bytes() != src_icons.read_bytes():
         shutil.copy(src_icons, ep.lib / "icons.js")
-    parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode()]
+    parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode(), diagram.read_bytes()]
     if with_episode and (ep.digest / "episode.yaml").exists():
         e = ep.episode()
         (ep.lib / "episode.js").write_text("const EP = " + json.dumps(e, ensure_ascii=False, indent=1) + ";\n", encoding="utf-8")
@@ -1586,7 +1589,8 @@ def slide_name(ch, t, s=None):
     return f"t{ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
 
 
-SLIDE_KINDS = ("text", "shot", "image", "html")
+DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix")  # 図解のスライド(assets/diagram.js が描く)
+SLIDE_KINDS = ("text", "shot", "image", "html", *DIAGRAM_KINDS)
 
 
 def topic_slides(topic):
@@ -1632,10 +1636,36 @@ def media_hash(ep, rel):
     return hashlib.sha256(f.read_bytes()).hexdigest() if f.exists() else "missing"
 
 
-def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force):
+def capture_seq(ep, pg, fd, d, check=False):
+    """開いたページの CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ fd に撮る。
+    check なら、撮る前に最後の時刻へ進め、図解の崩れ(diagram.js の dgCheck)を一覧で返す"""
+    end = pg.evaluate("""async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
+      if (window.PREPARE) await window.PREPARE();
+      const anims = document.getAnimations();
+      anims.forEach((a) => a.pause());
+      window.__seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
+      const t = anims.map((a) => a.effect.getComputedTiming().endTime);
+      return t.some((x) => !isFinite(x)) ? -1 : Math.max(0, ...t);
+    }""")
+    rec = d if end < 0 else min(d, end / 1000 + 0.2)
+    issues = []
+    if check:
+        pg.evaluate(f"window.__seek({rec * 1000:.0f})")
+        issues = pg.evaluate("window.dgCheck ? dgCheck() : []")
+    n = max(1, math.ceil(rec * ep.fps))
+    for i in range(n):
+        pg.evaluate(f"window.__seek({i * 1000 / ep.fps})")
+        pg.screenshot(path=str(fd / f"{i:05d}.jpg"), type="jpeg", quality=95)
+    return issues
+
+
+def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None):
     """スライドの映像の素を作る。('still', png) / ('seq', フレームのフォルダ) / ('gif', png, gif, (x, y, w, h)) と、内容のハッシュを返す。
     text / shot / image は lib/slide.html の静止画。image の gif は、静止画の #fig の位置に gif を重ねて動かす。
-    html は digest/ 以下の HTML を開き、CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ撮る"""
+    html は digest/ 以下の HTML を開き、CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ撮る。
+    図解(cycle / hub / layers / matrix)は lib/slide.html を同じように撮る。lead(声が始まる秒)と voice(声の長さ)で要素を出す時刻を決める"""
     kind = sl.get("kind", "text")
     tag = f"{ch}_{t}" + (f"_{s}" if s is not None else "")
     color = e["chapters"][ch - 1].get("color")
@@ -1651,21 +1681,24 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force):
             fd.mkdir()
             pg = new_page(b, *((1920, 1080) if ep.full else (1344, 756)))
             pg.goto(src.as_uri() + hs + f"&nd={d:.2f}")
-            end = pg.evaluate("""async () => {
-              await document.fonts.ready;
-              await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
-              if (window.PREPARE) await window.PREPARE();
-              const anims = document.getAnimations();
-              anims.forEach((a) => a.pause());
-              window.__seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
-              const t = anims.map((a) => a.effect.getComputedTiming().endTime);
-              return t.some((x) => !isFinite(x)) ? -1 : Math.max(0, ...t);
-            }""")
-            rec = d if end < 0 else min(d, end / 1000 + 0.2)
-            n = max(1, math.ceil(rec * ep.fps))
-            for i in range(n):
-                pg.evaluate(f"window.__seek({i * 1000 / ep.fps})")
-                pg.screenshot(path=str(fd / f"{i:05d}.jpg"), type="jpeg", quality=95)
+            capture_seq(ep, pg, fd, d)
+            pg.close()
+            mark(fd / "done", key)
+        return ("seq", fd), key
+    if kind in DIAGRAM_KINDS:
+        voice = max(d - lead - 0.6, 1.0) if voice is None else voice
+        lib = ep.lib / "slide.html"
+        key = sha("diagram", libkey, sl, color, e.get("slide_font"), e.get("slide_paper"), lib.read_bytes(),
+                  round(d, 2), round(lead, 2), round(voice, 2), ep.fps)
+        fd = fdir / f"diagram_{tag}"
+        if force or not fresh(fd / "done", key):
+            if fd.exists():
+                shutil.rmtree(fd)
+            fd.mkdir()
+            pg = new_page(b, 1344, 756)  # 全画面(layout: full)でも、ほかのスライドと同じく 1344x756 で描いて拡大する
+            pg.goto(lib.as_uri() + hs + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}")
+            for x in capture_seq(ep, pg, fd, d, check=True):
+                print(f"警告: 本編 {ch}-{t + 1}" + (f".{s + 1}" if s is not None else "") + f" の図解({kind}): {x}")
             pg.close()
             mark(fd / "done", key)
         return ("seq", fd), key
@@ -1752,6 +1785,48 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     return d, True
 
 
+def check_diagram(sl):
+    """図解のスライド(cycle / hub / layers / matrix)のデータの誤りを (エラー一覧, 警告一覧) で返す"""
+    errs, warns = [], []
+    kind = sl.get("kind")
+    is_text = lambda x: isinstance(x, (str, int, float))
+    def items(xs, name, lo, hi, text=("label", "detail")):
+        if not isinstance(xs, list) or not xs:
+            errs.append(f"{kind} に {name}(リスト)がない"); return
+        if not lo <= len(xs) <= hi:
+            warns.append(f"{name} が {len(xs)} 個(目安 {lo}〜{hi} 個)")
+        for i, x in enumerate(xs):
+            if not isinstance(x, dict) or not is_text(x.get("label")):
+                errs.append(f"{name} の {i + 1} 個目に label がない(「: 」を含むなら引用符で囲む)")
+            elif any(x.get(k) is not None and not is_text(x[k]) for k in (*text, "icon")):
+                errs.append(f"{name} の {i + 1} 個目に文字列でない項目がある(「: 」を含むなら引用符で囲む)")
+    if kind == "cycle":
+        items(sl.get("cycle"), "cycle", 3, 6)
+    elif kind == "hub":
+        hub = sl.get("hub")
+        if not isinstance(hub, dict) or not isinstance(hub.get("center"), dict) or not is_text(hub["center"].get("label")):
+            errs.append("hub に center.label(中心の名前)がない")
+        items(hub.get("items") if isinstance(hub, dict) else None, "hub.items", 3, 6)
+    elif kind == "layers":
+        items(sl.get("layers"), "layers", 2, 5)
+    elif kind == "matrix":
+        m = sl.get("matrix")
+        if not isinstance(m, dict):
+            errs.append("matrix に matrix(x・y・cells)がない")
+        else:
+            for ax in ("x", "y"):
+                if not isinstance(m.get(ax), dict) or not all(is_text(m[ax].get(k)) for k in ("low", "high")):
+                    errs.append(f"matrix.{ax} に low と high(軸の両端)がない")
+            cells = m.get("cells")
+            if not isinstance(cells, list) or len(cells) != 4:
+                errs.append("matrix.cells はちょうど 4 個(左上・右上・左下・右下の順)")
+            else:
+                items(cells, "matrix.cells", 4, 4, ("label", "text"))
+                if sum(bool(isinstance(x, dict) and x.get("pick")) for x in cells) > 1:
+                    errs.append("matrix.cells の pick は 1 つまで(強調は 1 つの図に 1 つ)")
+    return errs, warns
+
+
 def check_texts(ep):
     """episode.yaml / cuts.yaml / narration.md の誤りを集める。(エラー一覧, 警告一覧) を返す。
     ビルドで止まる誤り(YAML が読めない、章番号の不一致)と、できあがりがおかしくなる誤り(字幕が区間の外、原稿の見出し漏れ)を、ビルド前に出す"""
@@ -1825,6 +1900,9 @@ def check_texts(ep):
                     errs.append(f"{where}: shot に url がない")
                 if kind == "image" and not (sl.get("source") or sl.get("credit")):
                     warns.append(f"{where}: image に source(出典)がない。記事の画像なら出典を書く")
+                if kind in DIAGRAM_KINDS:
+                    de, dw = check_diagram(sl)
+                    errs += [f"{where}: {x}" for x in de]; warns += [f"{where}: {x}" for x in dw]
                 if kind == "html":
                     if not sl.get("html"):
                         errs.append(f"{where}: html に html(digest/ からの相対パス)がない")
@@ -1837,7 +1915,11 @@ def check_texts(ep):
             if t.get("clips") and ep.media(VIDEO_EXT, required=False) is None:
                 errs.append(f"cuts.yaml: {n}章「{t.get('title')}」に clips があるが、録画がない(録画がないなら slide で書く)")
             sl = t.get("slide")
-            if sl is not None and (not isinstance(sl, dict) or not (sl.get("heading") or sl.get("points"))):
+            if isinstance(sl, dict) and sl.get("kind") in DIAGRAM_KINDS:
+                de, dw = check_diagram(sl)
+                where = f"cuts.yaml: {n}章「{t.get('title')}」の slide"
+                errs += [f"{where}: {x}" for x in de]; warns += [f"{where}: {x}" for x in dw]
+            elif sl is not None and (not isinstance(sl, dict) or not (sl.get("heading") or sl.get("points"))):
                 errs.append(f"cuts.yaml: {n}章「{t.get('title')}」の slide に heading も points もない")
             if isinstance(sl, dict):
                 # 「CS国営側: 〜」のように「: 」を含む行を引用符なしで書くと YAML の辞書になり、スライドに [object Object] と出る
@@ -2015,13 +2097,12 @@ def cmd_video(ep, a):
                 page()
                 for k, (s_, sl) in enumerate(sls):
                     first, last = k == 0, k == len(sls) - 1
-                    _, _, d0 = slide_timing(ep, slide_name(ch, t, s_), narr, first, last)
-                    vis, vkey = render_slide(ep, b, e, ch, t, s_, sl, d0, libkey, fdir, a.force)
+                    lead0, nd0, d0 = slide_timing(ep, slide_name(ch, t, s_), narr, first, last)
+                    vis, vkey = render_slide(ep, b, e, ch, t, s_, sl, d0, libkey, fdir, a.force, lead0, nd0)
                     d, did = build_slide_seg(ep, ch, t, s_, frame, vis, vkey, seg, narr, first, last, a.force)
                     sn = slide_seg_name(ch, t, s_)
                     if did:
                         made.append(sn); print(f"本編 {ch}-{t + 1}" + (f".{s_ + 1}" if s_ is not None else "") + f"「{cuts[ch][t]['title']}」 {sl.get('kind', 'text')} {d:.1f}s")
-                    lead0, _, _ = slide_timing(ep, slide_name(ch, t, s_), narr, first, last)
                     order.append(sn); talk[sn] = (bool(narr.get(slide_name(ch, t, s_))), False, slide_name(ch, t, s_), lead0)
                 continue
             d, did = build_topic(ep, e, ch, t, cuts[ch][t], frame, seg, a.force)

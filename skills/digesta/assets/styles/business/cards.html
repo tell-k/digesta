@@ -9,7 +9,6 @@
   section { position:absolute; inset:0; display:none; } section.on { display:block; }
   .abs { position:absolute; }
   .rule { position:absolute; left:96px; right:96px; top:120px; height:3px; background:#1f3a5f; }
-  .foot { position:absolute; left:96px; right:96px; bottom:52px; display:flex; justify-content:space-between; font-size:24px; color:#8a949e; }
   .in { animation:fadein .6s ease-out both; animation-delay:var(--d,0s); }
   .up { animation:slideup .6s ease-out both; animation-delay:var(--d,0s); }
   @keyframes fadein { from { opacity:0; } to { opacity:1; } }
@@ -99,7 +98,6 @@
   const el = document.getElementById(id);
   el.classList.add("on");
   const s1 = (x) => x.toFixed(2) + "s";
-  const foot = `<div class="foot in" style="--d:.2s"><span>${EP.series || ""}</span><span>${EP.label} ${EP.number || ""} ${EP.badge}</span></div>`;
 
   if (id === "opening") {
     const step = Math.max(0.6, (ND * 0.7) / Math.max(CH.length, 1));
@@ -109,7 +107,7 @@
       <div class="abs date in" style="--d:.5s">${[EP.series, EP.date].filter(Boolean).join("　")}</div>
       <div class="abs agenda"><h3 class="in" style="--d:${s1(ND * 0.2)}">AGENDA</h3>` +
       CH.map((c, i) => `<div class="ag up" style="--d:${s1(ND * 0.2 + 0.3 + i * step)}"><span class="n" style="background:${PAL[c.color].hex}">${c.n}</span><span>${c.title}</span>${c.who ? `<span class="who">${c.who}</span>` : ""}</div>`).join("") +
-      `</div>` + foot;
+      `</div>`;
   }
   if (id === "chapter") {
     el.innerHTML = `
@@ -117,7 +115,7 @@
       <div class="abs band in" style="background:${pal.hex};--d:.3s"></div>
       ${ch.who ? `<div class="abs who up" style="--d:.4s">${ch.who}</div>` : ""}
       <div class="abs ttl up" style="--d:.5s">${ch.title}</div>
-      <div class="abs sub up" style="--d:.8s">${ch.sub_card || ch.sub || ""}</div>` + foot;
+      <div class="abs sub up" style="--d:.8s">${ch.sub_card || ch.sub || ""}</div>`;
   }
   if (id === "recap") {
     const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26);
@@ -128,7 +126,7 @@
         <span class="n" style="background:${pal.hex}">${i + 1}</span>
         <i data-ico="${r.icon}" data-s="72" data-c="${ch.color}"></i>
         <div class="tx">${r.text}<small>${r.sub || ""}</small></div>
-      </div>`).join("") + foot;
+      </div>`).join("");
   }
   if (id === "ending") {
     const e = EP.ending || {};

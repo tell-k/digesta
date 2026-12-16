@@ -38,9 +38,12 @@
   .row ul { flex:0 0 40%; justify-content:center; }
   .row li { font-size:28px; }
   .row li::before { top:30px; }
+  /* 図解(diagram.js)の色: 青 1 色と細い罫線、角丸は小さめ */
+  .dg { --dg-accent:var(--blue); --dg-tint:#e8f1fe; --dg-line:var(--line); --dg-card:#ffffff; --dg-sub:var(--sub); --dg-radius:4px; --dg-mark:var(--blue); --dg-mark-bg:linear-gradient(transparent 64%, #d9e6ff 64%); }
 </style>
 <div id="s"></div>
 <script src="episode.js"></script>
+<script src="diagram.js"></script>
 <script>
   const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
   const ch = EP.chapters[(+q.ch || 1) - 1], tp = ch.topics[+q.topic || 0], slide = (tp.slides ? tp.slides[+q.s || 0] : tp.slide) || {};
@@ -57,6 +60,8 @@
     const fig = `<div class="fig"><img id="fig" src="../${slide.image}">${slide.caption ? `<div class="cap">${slide.caption}</div>` : ""}</div>`;
     html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + (pts ? `<div class="row">${fig}${pts}</div>` : fig) +
       (slide.source || slide.note ? `<div class="note">${slide.source ? "出典: " + slide.source : slide.note}</div>` : "");
+  } else if (DIAGRAM_KINDS.includes(kind)) {  // 図解(diagram.js)。要素を読み上げに合わせて順に出す
+    html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + diagram(slide, q);
   } else {
     html = label + (slide.heading ? `<h1>${slide.heading}</h1>` : "") + pts + (slide.note ? `<div class="note">${slide.note}</div>` : "");
   }
