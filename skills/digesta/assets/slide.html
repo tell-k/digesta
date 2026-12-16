@@ -68,7 +68,8 @@
     html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + (pts ? `<div class="row">${fig}${pts}</div>` : fig) +
       (slide.source || slide.note ? `<div class="note">${slide.source ? "出典: " + slide.source : slide.note}</div>` : "");
   } else if (DIAGRAM_KINDS.includes(kind)) {  // 図解(diagram.js)。要素を読み上げに合わせて順に出す
-    html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + diagram(slide, q);
+    html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + diagram(slide, q) +
+      (slide.note ? `<div class="note dg-note">${slide.note}</div>` : "");
   } else {
     html = label + (slide.heading ? `<h1>${slide.heading}</h1>` : "") + `<ul>${(slide.points || []).map((p) => `<li>${p}</li>`).join("")}</ul>` +
       (slide.note ? `<div class="note">${slide.note}</div>` : "");

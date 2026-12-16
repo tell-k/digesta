@@ -4,7 +4,7 @@
 #     clips: 元動画から切り出す区間。start/end は発話の頭と語尾が切れないよう 0.1〜0.3 秒の余白を取る
 #       subs: [字幕の開始秒, 終了秒, 文]。文は整えた日本語にする。改行は \N(1行は全角28字くらいまで、2行まで)
 #     slide: 録画がないときは clips の代わりにスライドを書く(heading / points / label / note)。
-#       中身に形があれば kind: cycle / hub / layers / matrix の図解も書ける(references/video-guide.md「図解のスライド」)。
+#       中身に形があれば kind: cycle / hub / layers / matrix / flow / compare / cards / bars / share / stats / timeline / tree の図解も書ける(references/video-guide.md「図解のスライド」)。
 #       ナレーションは narration.md の「## t章-話題」(例 ## t1-1)。書き方は skill の references/video-guide.md「2b. 録画がないとき」
 
 - chapter: 1
