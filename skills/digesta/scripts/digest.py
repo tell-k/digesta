@@ -1589,7 +1589,7 @@ def slide_name(ch, t, s=None):
     return f"t{ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
 
 
-DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix")  # 図解のスライド(assets/diagram.js が描く)
+DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix", "flow", "compare", "cards", "bars", "share", "stats", "timeline", "tree")  # 図解のスライド(assets/diagram.js が描く)
 SLIDE_KINDS = ("text", "shot", "image", "html", *DIAGRAM_KINDS)
 
 
@@ -1661,11 +1661,12 @@ def capture_seq(ep, pg, fd, d, check=False):
     return issues
 
 
-def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None):
+def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None, say=""):
     """スライドの映像の素を作る。('still', png) / ('seq', フレームのフォルダ) / ('gif', png, gif, (x, y, w, h)) と、内容のハッシュを返す。
     text / shot / image は lib/slide.html の静止画。image の gif は、静止画の #fig の位置に gif を重ねて動かす。
     html は digest/ 以下の HTML を開き、CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ撮る。
-    図解(cycle / hub / layers / matrix)は lib/slide.html を同じように撮る。lead(声が始まる秒)と voice(声の長さ)で要素を出す時刻を決める"""
+    図解(DIAGRAM_KINDS)は lib/slide.html を同じように撮る。lead(声が始まる秒)・voice(声の長さ)・say(ナレーションの原稿)で、
+    原稿に要素の名前が出るころに要素を出す"""
     kind = sl.get("kind", "text")
     tag = f"{ch}_{t}" + (f"_{s}" if s is not None else "")
     color = e["chapters"][ch - 1].get("color")
@@ -1689,14 +1690,14 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
         voice = max(d - lead - 0.6, 1.0) if voice is None else voice
         lib = ep.lib / "slide.html"
         key = sha("diagram", libkey, sl, color, e.get("slide_font"), e.get("slide_paper"), lib.read_bytes(),
-                  round(d, 2), round(lead, 2), round(voice, 2), ep.fps)
+                  round(d, 2), round(lead, 2), round(voice, 2), say, ep.fps)
         fd = fdir / f"diagram_{tag}"
         if force or not fresh(fd / "done", key):
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
             pg = new_page(b, 1344, 756)  # 全画面(layout: full)でも、ほかのスライドと同じく 1344x756 で描いて拡大する
-            pg.goto(lib.as_uri() + hs + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}")
+            pg.goto(lib.as_uri() + hs + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}&say={urllib.parse.quote(say)}")
             for x in capture_seq(ep, pg, fd, d, check=True):
                 print(f"警告: 本編 {ch}-{t + 1}" + (f".{s + 1}" if s is not None else "") + f" の図解({kind}): {x}")
             pg.close()
@@ -1786,20 +1787,26 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
 
 
 def check_diagram(sl):
-    """図解のスライド(cycle / hub / layers / matrix)のデータの誤りを (エラー一覧, 警告一覧) で返す"""
+    """図解のスライド(DIAGRAM_KINDS)のデータの誤りを (エラー一覧, 警告一覧) で返す"""
     errs, warns = [], []
     kind = sl.get("kind")
-    is_text = lambda x: isinstance(x, (str, int, float))
-    def items(xs, name, lo, hi, text=("label", "detail")):
+    is_text = lambda x: isinstance(x, (str, int, float)) and not isinstance(x, bool)
+    is_num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) or isinstance(x, str) and re.fullmatch(r"\s*-?[\d,]*\.?\d+\s*", x) is not None
+    def items(xs, name, lo, hi, key="label", text=("detail",)):
+        """リストの各要素に key(文字列)があり、text の項目が文字列であることを確かめる。要素の数が目安の外なら警告"""
         if not isinstance(xs, list) or not xs:
-            errs.append(f"{kind} に {name}(リスト)がない"); return
+            errs.append(f"{kind} に {name}(リスト)がない"); return []
         if not lo <= len(xs) <= hi:
             warns.append(f"{name} が {len(xs)} 個(目安 {lo}〜{hi} 個)")
         for i, x in enumerate(xs):
-            if not isinstance(x, dict) or not is_text(x.get("label")):
-                errs.append(f"{name} の {i + 1} 個目に label がない(「: 」を含むなら引用符で囲む)")
+            if not isinstance(x, dict) or not is_text(x.get(key)):
+                errs.append(f"{name} の {i + 1} 個目に {key} がない(「: 」を含むなら引用符で囲む)")
             elif any(x.get(k) is not None and not is_text(x[k]) for k in (*text, "icon")):
                 errs.append(f"{name} の {i + 1} 個目に文字列でない項目がある(「: 」を含むなら引用符で囲む)")
+        return [x for x in xs if isinstance(x, dict)]
+    def one_pick(xs, name, flag):
+        if sum(bool(x.get(flag)) for x in xs) > 1:
+            errs.append(f"{name} の {flag} は 1 つまで(強調は 1 つの図に 1 つ)")
     if kind == "cycle":
         items(sl.get("cycle"), "cycle", 3, 6)
     elif kind == "hub":
@@ -1821,9 +1828,49 @@ def check_diagram(sl):
             if not isinstance(cells, list) or len(cells) != 4:
                 errs.append("matrix.cells はちょうど 4 個(左上・右上・左下・右下の順)")
             else:
-                items(cells, "matrix.cells", 4, 4, ("label", "text"))
-                if sum(bool(isinstance(x, dict) and x.get("pick")) for x in cells) > 1:
-                    errs.append("matrix.cells の pick は 1 つまで(強調は 1 つの図に 1 つ)")
+                one_pick(items(cells, "matrix.cells", 4, 4, text=("text",)), "matrix.cells", "pick")
+    elif kind == "flow":
+        items(sl.get("flow"), "flow", 3, 6)
+    elif kind == "compare":
+        cols = sl.get("columns")
+        if not isinstance(cols, list) or len(cols) != 2:
+            errs.append("compare の columns はちょうど 2 個")
+        else:
+            for i, c in enumerate(items(cols, "columns", 2, 2, key="heading")):
+                if not isinstance(c.get("items"), list) or not c["items"] or not all(is_text(x) for x in c["items"]):
+                    errs.append(f"columns の {i + 1} 個目の items が文字列のリストになっていない")
+                elif not 1 <= len(c["items"]) <= 4:
+                    warns.append(f"columns の {i + 1} 個目の items が {len(c['items'])} 個(目安 1〜4 個)")
+                if c.get("tone") not in (None, "good", "bad", "neutral"):
+                    errs.append(f"columns の {i + 1} 個目の tone は good / bad / neutral のどれか")
+            if sum(c.get("tone") == "good" for c in cols if isinstance(c, dict)) > 1:
+                errs.append("columns の tone: good は 1 つまで(強調は 1 つの図に 1 つ)")
+    elif kind == "cards":
+        items(sl.get("cards"), "cards", 2, 4, key="heading", text=("text",))
+    elif kind in ("bars", "share"):
+        xs = items(sl.get(kind), kind, *((2, 8) if kind == "bars" else (2, 5)), text=("text",))
+        for i, x in enumerate(xs):
+            if not is_num(x.get("value")):
+                errs.append(f"{kind} の {i + 1} 個目の value が数でない(表示を変えたいなら text に書く)")
+        one_pick(xs, kind, "hi")
+    elif kind == "stats":
+        for i, x in enumerate(items(sl.get("stats"), "stats", 1, 3, text=("note",))):
+            if not is_text(x.get("value")):
+                errs.append(f"stats の {i + 1} 個目に value(大きく出す数字)がない")
+    elif kind == "timeline":
+        for i, x in enumerate(items(sl.get("timeline"), "timeline", 3, 6)):
+            if not is_text(x.get("when")):
+                errs.append(f"timeline の {i + 1} 個目に when(いつ)がない")
+    elif kind == "tree":
+        t = sl.get("tree")
+        if not isinstance(t, dict) or not is_text(t.get("label")):
+            errs.append("tree に label(親の名前)がない")
+        else:
+            for i, k in enumerate(items(t.get("children"), "tree.children", 2, 4)):
+                if k.get("children") is not None:
+                    items(k["children"], f"tree.children の {i + 1} 個目の children", 1, 3)
+                    if any(isinstance(g, dict) and g.get("children") for g in k["children"] if isinstance(k["children"], list)):
+                        errs.append("tree は 2 段まで(孫の下に children を書けない)")
     return errs, warns
 
 
@@ -2098,7 +2145,7 @@ def cmd_video(ep, a):
                 for k, (s_, sl) in enumerate(sls):
                     first, last = k == 0, k == len(sls) - 1
                     lead0, nd0, d0 = slide_timing(ep, slide_name(ch, t, s_), narr, first, last)
-                    vis, vkey = render_slide(ep, b, e, ch, t, s_, sl, d0, libkey, fdir, a.force, lead0, nd0)
+                    vis, vkey = render_slide(ep, b, e, ch, t, s_, sl, d0, libkey, fdir, a.force, lead0, nd0, narr.get(slide_name(ch, t, s_), ""))
                     d, did = build_slide_seg(ep, ch, t, s_, frame, vis, vkey, seg, narr, first, last, a.force)
                     sn = slide_seg_name(ch, t, s_)
                     if did:
