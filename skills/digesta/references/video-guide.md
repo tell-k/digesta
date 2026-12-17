@@ -343,7 +343,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 | `bgm_gain` | `0.166` | BGM の基準音量(声がないときの音量)。声がある間は、ほぼ聞こえないところまで自動で下がる |
 | `bgm_prompt` | 英文 | Lyria への曲の指示。空ならスタイルの既定(doodle はゆったりしたウクレレ、business は静かなピアノ) |
 | `clean_audio` | `true` / `false` | 元音声の整音 |
-| `credit` | 文字列 | 締めカード最下部の表記。設定・ルール・ユーザー指示がある場合だけ記載。VOICEVOX と council では必須(rules.md) |
+| `credit` | 文字列 | 締めカード最下部(下から 8px、1 行)の表記。あるときは締めカードの字幕を 25px 上げて重ならないようにする。設定・ルール・ユーザー指示がある場合だけ記載。VOICEVOX と council では必須(rules.md) |
 
 - gemini と lyria は、`external_api: allow` と API キーが要る。キーは、会議かプロジェクトのフォルダの `.env` に `GEMINI_API_KEY=...` と書く(`.env` が最優先。次に環境変数、`~/.config/digesta/gemini.env`)。Lyria は課金が有効なキーでないと使えない。キーがないときは、ユーザーに置き方を案内する(中身は表示しない)。
 - voicevox はローカルのエンジンが要る: `docker run -d --name voicevox_digesta -p 127.0.0.1:50021:50021 voicevox/voicevox_engine:cpu-latest`。

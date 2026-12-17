@@ -2286,6 +2286,13 @@ def check_diagram(sl):
     return errs, warns
 
 
+def card_sub_pos(ep, name):
+    # 締めカードの最下端には出典(credit)が出るので、横型ではその分だけ字幕を上げる
+    if name == "outro" and ep.cfg["credit"] and not ep.portrait:
+        return "960,975"
+    return ep.full_pos
+
+
 def icon_source(ep):
     styled = ep.digest / f"icons.{ep.cfg['style']}.js"
     return styled if styled.exists() else ep.digest / "icons.js"
@@ -2655,7 +2662,7 @@ def cmd_video(ep, a):
         foot_css = wipe_foot_css(ep, name, csubs)
         key = sha("card", libkey, used, h, tail, ep.fps, name == last_card, ep.full, ep.card_overlay, hashlib.sha256(wav.read_bytes()).hexdigest() if has_narr else nd,
                   img.stat().st_mtime if name == "ending" else 0, ep.paper, "thumb2" if name == "opening" else "",
-                  (ep.card_ass_head, narr.get(name), lines) if csubs else "", foot_css)
+                  (ep.card_ass_head, narr.get(name), lines, card_sub_pos(ep, name)) if csubs else "", foot_css)
         if a.force or not fresh(out, key):
             pg_ = page()
             pg_.goto((ep.lib / "cards.html").as_uri() + "#" + h + f"&nd={nd:.2f}"); pg_.reload()
@@ -2684,7 +2691,7 @@ def cmd_video(ep, a):
                 ass, at = (ep.full_ass_head if ep.card_overlay else ep.card_ass_head), 0.5
                 for x in lines:
                     span = nd * len(x) / total_chars
-                    style_, pos = ("Full", ep.full_pos) if ep.card_overlay else ("Narr", "960,1015")
+                    style_, pos = ("Full", card_sub_pos(ep, name)) if ep.card_overlay else ("Narr", "960,1015")
                     ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{style_},,0,0,0,,{{\\pos({pos})}}{x}\n"
                     at += span
                 (seg / f"c_{name}.ass").write_text(ass, encoding="utf-8")
