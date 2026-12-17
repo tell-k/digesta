@@ -292,14 +292,19 @@ def cut_edges(work, starts, cuts):
 
     def db(t):  # t の前後 15 ミリ秒の音量(dBFS)
         seg = x[max(0, int((t - 0.015) * sr)):max(1, int((t + 0.015) * sr))]
-        return 20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9)
+        return 20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9) if seg.size else -180
 
+    from digest import timeline
     total, bad = 0, []
     for c in cuts:
         for t, topic in enumerate(c.get("topics") or []):
             name = f"t{c['chapter']}{t}"
-            o = starts.get(name)
-            for cl in topic.get("clips") or []:
+            if not topic.get("clips"):
+                continue
+            for cl, _, offset, _, speed in timeline(topic):
+                if speed != 1:
+                    continue
+                o = starts[name] + offset if name in starts else None
                 a, b = float(cl["start"]), float(cl["end"])
                 subs = cl.get("subs") or []
                 for kind, e, sub in (("頭", a, subs[:1]), ("終わり", b, subs[-1:])):
@@ -315,8 +320,6 @@ def cut_edges(work, starts, cuts):
                     bad.append(f"  {at} [{name}] クリップの{kind}({e:.2f} 秒)で音が途切れている({gap:+.0f} dB)。近くの無音: "
                                + " / ".join(f"{e + u:.2f}" for u in (before, after) if u is not None)
                                + (f" / 字幕「{str(sub[0][2]).replace(chr(92) + 'N', ' ')[:40]}」" if sub else ""))
-                if o is not None:
-                    o += b - a
     print(f"クリップの切れ目 {total} か所を元の録画の音量で調べた(文字起こしはしない)。音の途中で切れている疑い {len(bad)} か所")
     print("\n".join(bad))
     if bad:
@@ -479,7 +482,8 @@ def main():
         tl = work / "timeline.txt"
         starts = {m.group(3): int(m.group(1)) * 60 + float(m.group(2))
                   for m in re.finditer(r"^\s*(\d+):(\d\d\.\d\d)\s+(\S+) \(([\d.]+)s\)", tl.read_text(encoding="utf-8") if tl.exists() else "", re.M)}
-        # 欠けが起きるのはクリップの境目だけ。動画上のクリップの区間 [開始, 終了] を部品ごとに求める(digest.py は clips を単純につなぐ)
+        # 欠けが起きるのはクリップの境目だけ。動画上のクリップの区間 [開始, 終了] を部品ごとに求める
+        from digest import timeline
         clips, cuts = {}, yaml.safe_load((root / "digest/cuts.yaml").read_text(encoding="utf-8")) or []
         for c in cuts:
             for t, topic in enumerate(c.get("topics") or []):
@@ -487,13 +491,17 @@ def main():
                 if name not in starts or not topic.get("clips"):
                     continue
                 o = starts[name]
-                for cl in topic["clips"]:
-                    d = float(cl["end"]) - float(cl["start"]); clips.setdefault(name, []).append((o, o + d)); o += d
+                for _, _, offset, d, speed in timeline(topic):
+                    if speed == 1:
+                        clips.setdefault(name, []).append((o + offset, o + offset + d))
         if "--asr" not in sys.argv:
             cut_edges(work, starts, cuts)
             return
         if not tl.exists():
             sys.exit("--asr は完成動画を聞くので、先に動画を作る(digest/work/timeline.txt がない)")
+        if not clips:
+            print("音声を検査する clip がない")
+            return
         E = 4.0  # 境目の前後に起こす秒数
         if "--reuse" in sys.argv and (work / "digest_asr.txt").exists():  # 聞き取りをやり直さず、保存済みの結果で照合だけする
             heard = [(float(m.group(1)), float(m.group(2)), m.group(3)) for m in re.finditer(r"^\s*([\d.]+)-\s*([\d.]+) (.*)$", (work / "digest_asr.txt").read_text(encoding="utf-8"), re.M)]

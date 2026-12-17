@@ -417,3 +417,22 @@ overlays: [{at: 68, html: mg/count.html, d: 3}]
 ```
 
 初めて映る人の名前は冒頭に一度だけ左下へ。決定・結論、数字、笑いや拍手の直前の一言から1話題1〜2個に絞る。impact は16字、keyword は8字が目安。quote は発言どおりに抜き出す。特に議会では言い換えが必要なら字幕だけにする。独自 HTML は透明な1344×756、動きは HTML の時計と同じ。スタイルの overlay.html で共通の雛形を差し替えられる。frames で表示中のコマを見る。
+
+## つなぎと録画の効果
+
+会議では既定の白フェードを使う。演出する場合も動画全体で2〜3種類に絞る。
+
+```yaml
+title: 入場
+in: {type: slideright}
+out: {type: flash, d: 0.3}
+join: {type: fade, d: 0.4}
+fx: {grade: warm, vignette: true}
+clips:
+  - {start: 10, end: 15}
+  - {start: 20, end: 23, fx: {speed: 0.5, kenburns: in}}
+```
+
+- in / out は話題の最初と最後(スライドも可)。紙色との間で切り替え、区切りをまたがない。join は録画の隣り合う clip の動画と音を d 秒重ねる。前の字幕は重なりの開始で切れる。
+- type は ffmpeg の xfade 名(fade / fadewhite / slideleft / circleopen / zoomin / pixelize など)、flash(白)、dip(黒)、cut(瞬時)。d は既定0.3秒、対象の長さの半分以内。
+- fx は話題の設定を clip ごとに上書きできる。speed は正の倍率、速度変更時は無音。speed 指定時は字幕不可。0.5倍未満で必要なら smooth: true で補間する(低速)。kenburns は in / out、grade は warm / cool / film / mono / lut:media/look.cube (digest からの相対パス)。vignette と letterbox は true で有効。枠・字幕にはかからない。
