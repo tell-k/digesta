@@ -1,16 +1,21 @@
 # 素材別の編集
 
-digesta.md の `genre` で選ぶ。見た目の `style` とは独立。episode.yaml と narration.md は共通で、章の意味を次のように読み替える。演出は cuts.yaml に明記する。BGM の指示は会議、プロジェクト、ジャンル、スタイルの順で優先する。
+digesta.md の `genre` で選ぶ。`style` の既定は council / ceremony が business、conference が breeze、meeting / wedding / event が doodle。会議またはプロジェクトの明示指定を優先する。episode.yaml と narration.md は共通で、章の意味を次のように読み替える。演出は cuts.yaml に明記する。BGM の指示は会議、プロジェクト、ジャンル、スタイルの順で優先する。
 
 | genre | 章と尺 | 見どころと資料 | テロップ・つなぎ・効果 | 議事録・グラレコ |
 |---|---|---|---|---|
 | meeting | 議題順に計3〜5分 | 文字起こしから決定・TODO | 既定のまま | 作る |
 | conference | 登壇者ごと60〜90秒 | 発言、デモ、会場の反応 | quote と氏名、in / out に slideleft、fx なし | 作る |
 | council | 議題ごと2〜3分 | 話者付き字幕で質問・答弁、数字、結論 | quote、氏名と会派、既定の白フェード、fx 禁止 | 作る |
+| ceremony | 式次第に沿って開式・授与・祝辞・閉式 | 表彰理由、受賞者の言葉、拍手 | 初出で氏名と役職、つなぎは控えめに | 作る |
 | wedding | 時系列で計3〜5分 | 笑い、涙、拍手、決めの一言 | impact を少し、fade / dip、warm、スロー | 動画だけ |
 | event | 盛り上がり順に計1〜2分 | 歓声と動きの大きい場面 | impact / keyword、zoomin / flash、速度の緩急 | 動画だけ |
 
 wedding / event では `asr.py moments` の一覧から選ぶ。conference は発言の文字起こしと moments を併用する。具体的な手順は video-guide.md の2章を参照。
+
+## ceremony
+
+官公庁・自治体などが主催する式典や表彰式に使う。正式な賞名、受賞者名、役職を照合する。祝意は本人の発言と会場の音で伝え、ナレーションは簡潔にする。装飾用の判子や手描きの人物は省く。
 
 ## conference
 

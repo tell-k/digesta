@@ -226,7 +226,7 @@ Each file starts with a settings block between `---` lines. Meeting settings ove
 
 | Key | Values | Default | Description |
 |---|---|---|---|
-| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic`, or a style found in `styles_path` | `doodle` | Visual style |
+| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic`, or a style found in `styles_path` | `business` (council / ceremony), `breeze` (conference), `doodle` (other genres) | Visual style |
 | `styles_path` | Folder paths (`:`-separated or a list) | empty | Extra folders to search for styles. See "Custom styles" below |
 | `image_model` | Model ID | `gemini-3.1-flash-image` | Used to generate `pop` characters |
 | `external_api` | `ask` / `allow` / `deny` | `ask` | Whether narration scripts etc. may be sent to Gemini. See "External services" |

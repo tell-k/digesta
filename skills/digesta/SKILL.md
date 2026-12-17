@@ -72,6 +72,7 @@ uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / sho
 ### 0. 状況をつかむ
 
 1. `digest.py status <会議>` で、何があり、何が古いかを見る。`digest/` がなければ `digest.py init <会議>` を実行する。ひな形の作成、音声の抽出、文字起こしの取り込み(`work/transcript_*.md`)までやる。
+   官公庁・自治体などの式典や表彰式では、ジャンル未指定なら `genre: ceremony` を使う。公的行事は `references/styles.md` の「公的な場面の選び方」を参照。
    status の `genre` が meeting 以外なら、最初に `references/genres.md` の該当ジャンルを読み、章立て・素材の扱い・演出はそちらを優先する。meeting では読まない。wedding / event では all も動画だけとし、議事録・グラレコとその確認を省く。カット表を依頼する場合もジャンルと制約を伝える。
 2. ルールを読む。下にあるものほど優先する。
    - `references/rules.md`: どの会議にも効く共通ルール。事実の扱い、表記、秘密情報など

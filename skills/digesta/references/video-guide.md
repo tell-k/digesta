@@ -333,7 +333,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 | キー | 値 | 説明 |
 |---|---|---|
 | `external_api` | `ask` / `allow` / `deny` | Gemini に原稿を送ってよいか。`deny` なら narration は say、bgm は none になる |
-| `style` | `doodle` / `business` / `pop` / `mono` | 見た目。既定は doodle |
+| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic` | 既定は council・ceremony が business、conference が breeze、ほかは doodle |
 | `narration` | `gemini` / `voicevox` / `say` / `none` | 既定は gemini |
 | `voice` | `Leda` など | gemini の声。聞き比べは `digest.py voices <会議> Leda Autonoe Zephyr` |
 | `voice_style` | 英文 | gemini への口調の指示 |

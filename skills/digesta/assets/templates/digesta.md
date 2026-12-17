@@ -1,7 +1,7 @@
 ---
 # このプロジェクト(このフォルダ以下の会議すべて)に共通の設定。
 # 会議ごとに変えたいときは <会議>/digesta.md の冒頭に同じキーを書く。
-genre: meeting           # meeting / conference / council / wedding / event。見た目の style とは独立
+genre: meeting           # meeting / conference / council / ceremony / wedding / event。style の既定も変わる
 external_api: ask        # 外部 API(Gemini)にナレーション原稿などを送ってよいか。ask=未確認 / allow=送ってよい / deny=送らない
 minutes_format: md       # 議事録の出力形式: md / docx / both
 narration: gemini        # 動画のナレーション: gemini / voicevox / say / none(external_api が deny なら say になる)
