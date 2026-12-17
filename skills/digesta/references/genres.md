@@ -10,6 +10,8 @@ digesta.md の `genre` で選ぶ。見た目の `style` とは独立。episode.y
 | wedding | 時系列で計3〜5分 | 笑い、涙、拍手、決めの一言 | impact を少し、fade / dip、warm、スロー | 動画だけ |
 | event | 盛り上がり順に計1〜2分 | 歓声と動きの大きい場面 | impact / keyword、zoomin / flash、速度の緩急 | 動画だけ |
 
+wedding / event では `asr.py moments` の一覧から選ぶ。conference は発言の文字起こしと moments を併用する。具体的な手順は video-guide.md の2章を参照。
+
 ## conference
 
 登壇者の初出でロワーサードを出す。文字起こしで主張を押さえ、デモの結果と客席の反応を続ける。導入は短く、本人の言葉を残す。
