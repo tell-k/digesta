@@ -40,7 +40,18 @@ SKILL = Path(__file__).resolve().parent.parent
 FONT_CACHE = Path.home() / ".cache/digesta/fonts"
 VIDEO_EXT, AUDIO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".webm"), (".m4a", ".mp3", ".wav", ".aac")
 STYLES = SKILL / "assets/styles"
+GENRES = {
+    "meeting": {},
+    "conference": {"bgm_prompt": "Light modern instrumental with a steady pulse, unobtrusive under conference talks."},
+    "council": {"bgm_prompt": "Minimal quiet neutral instrumental, no dramatic changes or vocals.",
+                "voice_style": "Read the proceedings in Japanese in a calm, neutral, factual tone."},
+    "wedding": {"bgm_prompt": "Bright celebratory acoustic instrumental, warm piano and gentle strings, no vocals.",
+                "voice_style": "Warm and sincere Japanese narration, gentle pace with natural pauses."},
+    "event": {"bgm_prompt": "Energetic instrumental groove, crisp drums and bright hooks, no vocals."},
+}
+
 DEFAULTS = {
+    "genre": "meeting",
     "style": "doodle",  # 見た目のスタイル。styles_path の各フォルダか assets/styles/ にあるフォルダ名(doodle / business / …)
     # 追加のスタイルを探すフォルダ。os.pathsep(":")区切りの文字列か YAML のリスト。相対パスはプロジェクトのフォルダ(会議の親)から。
     # 環境変数 DIGESTA_STYLES_PATH も同じ形式で足せる。同じ名前のスタイルは、設定 > 環境変数 > 同梱 の順に先に見つかったものを使う
@@ -245,10 +256,14 @@ class Ep:
         # 設定・ルール・用語集のファイル: プロジェクト共通(../digesta.md)と、会議ごと(digesta.md)
         self.digesta = self.root.parent / "digesta.md"
         self.digesta_local = self.root / "digesta.md"
-        # 設定: 既定 < プロジェクト共通(../digesta.md) < 会議(digesta.md)
+        # 設定: 既定 < ジャンル < プロジェクト共通(../digesta.md) < 会議(digesta.md)
         # ../digest-rules.md と digest/rules.md は以前の置き場所。あればそれぞれの層の下に読む
-        self.cfg = {**DEFAULTS, **frontmatter(self.root.parent / "digest-rules.md"), **frontmatter(self.digesta),
+        settings = {**frontmatter(self.root.parent / "digest-rules.md"), **frontmatter(self.digesta),
                     **frontmatter(self.digest / "rules.md"), **frontmatter(self.digesta_local)}
+        genre = settings.get("genre", DEFAULTS["genre"])
+        if not isinstance(genre, str) or genre not in GENRES:
+            die(f"genre は {' / '.join(GENRES)} のどれか(いまは {genre!r})")
+        self.cfg = {**DEFAULTS, **GENRES[genre], **settings}
         unknown = set(self.cfg) - set(DEFAULTS) - {"video"}
         if unknown:
             print("注意: 知らない設定キー(無視する):", ", ".join(sorted(unknown)))
@@ -273,7 +288,7 @@ class Ep:
         paper = self.style.get("paper", "0xffffff")
         self.paper = f"0x{paper:06x}" if isinstance(paper, int) else str(paper)
         if not self.cfg["bgm_prompt"]:
-            self.cfg["bgm_prompt"] = self.style.get("bgm_prompt", "")
+            self.cfg["bgm_prompt"] = GENRES[genre].get("bgm_prompt") or self.style.get("bgm_prompt", "")
         self.ass_head = ASS_HEAD.format(font=self.style.get("subtitle_font", "sans-serif"))
         # 録画がない話題(スライド)の字幕の中心の x。ワイプはナレーションの間だけ出て字幕の枠の右端に重なるので、左へ寄せる(2 行・28 字でも届かない位置)。
         # 発表者の切り抜きの間はワイプを出さないので、切り抜きの字幕は中央のまま
@@ -2224,6 +2239,12 @@ def check_texts(ep):
     e, cuts = load("episode.yaml"), load("cuts.yaml")
     if e is None or cuts is None:
         return errs, warns
+    council = ep.cfg["genre"] == "council"
+    if council:
+        if not isinstance(ep.cfg["credit"], str) or not ep.cfg["credit"].strip():
+            errs.append("council では digesta.md の credit に映像の出典が必要")
+        if not e.get("outro") or not ep.card_on("outro"):
+            errs.append("council では episode.yaml の outro が必要(全画面では full_cards にも outro を含める)")
     chapters = e.get("chapters") or []
     if not chapters:
         errs.append("episode.yaml: chapters がない")
@@ -2255,8 +2276,16 @@ def check_texts(ep):
         n = c.get("chapter")
         for t in c.get("topics") or []:
             try:
+                if council and ("fx" in t or any("fx" in cl for cl in t.get("clips") or [])):
+                    errs.append(f"cuts.yaml: {n}章「{t.get('title')}」: council では話題・clip の fx は使用不可")
                 check_effects(ep, t)
-                list(overlays(ep, t, warns))
+                for _, _, item in overlays(ep, t, warns):
+                    if council and item["kind"] == "telop" and item["style"] == "quote":
+                        at = float(item["at"])
+                        clip = next(cl for cl in t["clips"] if float(cl["start"]) <= at < float(cl["end"]))
+                        if not any(float(a) <= at < float(b) and str(item["text"]) in str(text)
+                                   for a, b, text in clip.get("subs") or []):
+                            warns.append(f"council: {at}秒の quote「{item['text']}」がその時刻の字幕にない")
             except (ValueError, KeyError, TypeError) as exc:
                 errs.append(f"cuts.yaml: {n}章「{t.get('title')}」: {exc}")
             if len(str(t.get("title", ""))) > 14:
@@ -2651,7 +2680,7 @@ def cmd_video(ep, a):
 
 def cmd_status(ep, a):
     print("設定:")
-    for k in ("style", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
+    for k in ("genre", "style", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
         print(f"  {k}: {ep.cfg[k]!r}")
     print(f"  スタイルのフォルダ: {ep.style_dir}")
     print(f"  プロジェクト共通(設定・ルール・用語集): {ep.digesta}" + (f"(用語集 {len(glossary(ep.digesta))} 語)" if ep.digesta.exists() else "(なし)"))
