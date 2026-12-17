@@ -1721,6 +1721,9 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False):
     else:
         pg.evaluate("async () => { if (window.PREPARE) await window.PREPARE(); }")
     seek = pg.evaluate("typeof window.SEEK === 'function'")
+    if seek and clock:
+        pg.clock.resume()
+        clock = False
     end = pg.evaluate("""manual => {
       const anims = document.getAnimations();
       anims.forEach((a) => a.pause());
