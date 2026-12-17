@@ -168,7 +168,7 @@ const ICONS = {
     p.poly([[22, 30], [70, 24], [76, 84], [28, 90]], C.lav);
     p.poly([[16, 24], [64, 22], [66, 84], [18, 86]], C.pink);
     p.rect(26, 12, 50, 66, C.white);
-    p.text(51, 33, "PEP", 15, C.magenta);
+    p.line(34, 27, 58, 27, { stroke: C.magenta, strokeWidth: 4 });
     [42, 51, 60, 69].forEach((y) => p.line(33, y, 69, y, { strokeWidth: 1.5 }));
   },
   network(p) {
@@ -307,7 +307,8 @@ const ICONS = {
   stamp(p) {
     p.circ(50, 50, 78, null, { stroke: C.red, strokeWidth: 3.4 });
     p.circ(50, 50, 62, null, { stroke: C.red, strokeWidth: 1.6 });
-    p.text(50, 62, "関門", 30, C.red);
+    p.line(32, 50, 45, 63, { stroke: C.red, strokeWidth: 5 });
+    p.line(45, 63, 68, 36, { stroke: C.red, strokeWidth: 5 });
   },
   building(p) {
     p.rect(30, 10, 40, 82, C.sky);
