@@ -129,6 +129,40 @@ def ass_ts(t):
     return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
 
+def ass_sec(s):
+    h, m, sec = s.split(":")
+    return int(h) * 3600 + int(m) * 60 + float(sec)
+
+
+def caption_cues(ass, offset):
+    """区切りの字幕(.ass)を、完成動画の時刻にずらして (開始, 終了, 文) で返す。字幕のない区切りは空"""
+    cues = []
+    if not ass.exists():
+        return cues
+    for line in ass.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("Dialogue:"):
+            continue
+        f = line.split(",", 9)
+        text = re.sub(r"\{[^}]*\}", "", f[9]).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ").strip()
+        if text:
+            cues.append((offset + ass_sec(f[1]), offset + ass_sec(f[2]), text))
+    return cues
+
+
+def write_captions(movie, cues):
+    """YouTube などに字幕として上げる SRT / VTT を、動画と同じ名前で隣に書く"""
+    def stamp(t, sep):
+        ms = round(t * 1000)
+        h, ms = divmod(ms, 3600000)
+        m, ms = divmod(ms, 60000)
+        s, ms = divmod(ms, 1000)
+        return f"{h:02}:{m:02}:{s:02}{sep}{ms:03}"
+    srt = "".join(f"{i}\n{stamp(s, ',')} --> {stamp(e, ',')}\n{t}\n\n" for i, (s, e, t) in enumerate(cues, 1))
+    vtt = "WEBVTT\n\n" + "".join(f"{stamp(s, '.')} --> {stamp(e, '.')}\n{t}\n\n" for s, e, t in cues)
+    movie.with_suffix(".srt").write_text(srt, encoding="utf-8")
+    movie.with_suffix(".vtt").write_text(vtt, encoding="utf-8")
+
+
 def sha(*parts):
     h = hashlib.sha256()
     for p in parts:
@@ -2233,9 +2267,10 @@ def cmd_video(ep, a):
     # 平気だが、時刻を信じる側(Google ドライブ等の再エンコード、aresample=async)は声を捨てて無音を埋める
     # (2026-10 に発生)。時刻を「そろえる」のではなく「付け直す」こと。
     fps = float(ep.fps)
-    ins, fc, total, segs = [], [], 0.0, []
+    ins, fc, total, segs, cues = [], [], 0.0, [], []
     for i, n in enumerate(order):
         fr = int(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(seg / f"{n}.mkv")]).split()[0].strip(b","))
+        cues += caption_cues(seg / f"{n}.ass", total)  # 区切りの開始時刻はフレーム数から出す(完成動画の時刻と合わせるため)
         ns = round(fr * 48000 / fps); total += fr / fps; segs.append((n, fr, *talk[n][:2]))
         ins += ["-i", seg / f"{n}.mkv"]
         fc.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,asettb=1/48000,asetpts=N,apad=whole_len={ns},atrim=end_sample={ns},asetpts=N[a{i}]")
@@ -2293,6 +2328,7 @@ def cmd_video(ep, a):
         sys.exit(f"時刻どおりに再生すると音が欠けます({lost * 0.25:.1f} 秒分)。Google ドライブ等のプレビューで声が消えます: {tmp}")
     ep.out.mkdir(exist_ok=True)
     shutil.copy(tmp, ep.movie)
+    write_captions(ep.movie, cues)  # 焼き込んだ字幕と同じ文と時刻
     if (ep.work / "thumb.png").exists():
         shutil.copy(ep.work / "thumb.png", ep.thumb)  # Slack などに動画と一緒に添える用
     (ep.work / "timeline.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
