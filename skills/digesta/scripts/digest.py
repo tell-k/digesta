@@ -94,6 +94,7 @@ DEFAULTS = {
     # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
     # full = 枠なしの全画面(Web サービスの紹介動画など)。スライドは 1920x1080 で描き、カードは full_cards に挙げたものだけ出す。録画の切り抜き(clips)は使えない
     "layout": "wide",  # 録画は全幅、スライドは従来の枠付き
+    "size": "1920x1080",  # layout: full のみ 1080x1920 も選べる
     "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
     "full_subs": True,  # layout: full で、スライドのナレーションを画面の下に字幕で出す(白い文字に黒い縁)
 }
@@ -302,6 +303,15 @@ class Ep:
         if self.cfg["layout"] not in ("wide", "frame", "full"):
             die(f"設定 layout は wide / frame / full(いまは {self.cfg['layout']!r})")
         self.full = self.cfg["layout"] == "full"
+        if self.cfg["size"] not in ("1920x1080", "1080x1920"):
+            die("size は 1920x1080 / 1080x1920")
+        self.portrait = self.cfg["size"] == "1080x1920"
+        if self.portrait and (not self.full or self.cfg["wipe"]):
+            die("縦型は layout: full、ワイプなしで指定する")
+        self.size = (1080, 1920) if self.portrait else (1920, 1080)
+        self.slide_size = self.size if self.portrait else (1344, 756)
+        self.full_pos = "500,1440" if self.portrait else "960,1000"
+        self.line_width = 16 if self.portrait else 28
         self.wide = self.cfg["layout"] == "wide"
         self.clip_size = (1920, 1080) if self.wide else (1344, 756)
         # カードの字幕を、カードを縮めずに重ねるか(全画面では常に重ねる)
@@ -310,6 +320,9 @@ class Ep:
         self.full_cards = {x.strip() for x in (fc if isinstance(fc, list) else str(fc).split(",")) if x.strip()}
         # 全画面の字幕: 白い文字に黒い縁と薄い影(背景の色を選ばない)
         self.full_ass_head = self.ass_head.replace("\n\n[Events]", "\nStyle: Full,{font},54,&H00FFFFFF,&H00FFFFFF,&H00141414,&H64000000,0,0,0,0,100,100,1,0,1,4,2,5,60,60,0,1\n\n[Events]".replace("{font}", self.style.get("subtitle_font", "sans-serif")))
+
+        if self.portrait:
+            self.full_ass_head = self.full_ass_head.replace("PlayResX: 1920", "PlayResX: 1080").replace("PlayResY: 1080", "PlayResY: 1920")
 
     def card_on(self, kind):
         """そのカード(opening / chapter / recap / ending / outro)を出すか。layout: frame ならすべて出す"""
@@ -389,6 +402,8 @@ class Ep:
         ep.setdefault("label", self.name); ep.setdefault("number", ""); ep.setdefault("badge", "ダイジェスト")
         ep.setdefault("series", ""); ep.setdefault("date", "")
         ep["credit"] = self.cfg["credit"]
+        if self.portrait:
+            ep["accent"] = self.style.get("accent", "#215496")
         # 録画がない話題のスライド(lib/slide.html)が使う、スタイルの字幕フォントと背景色
         ep["slide_font"] = re.sub(r"\s+(Thin|Light|Regular|Medium|SemiBold|Bold|ExtraBold|Black)$", "", str(self.style.get("subtitle_font", "sans-serif")))
         ep["slide_paper"] = "#" + self.paper[2:] if self.paper.startswith("0x") else self.paper
@@ -489,9 +504,12 @@ def sync_lib(ep, with_episode=True):
         shutil.copy(SKILL / "assets/slide.html", ep.lib / "slide.html")
     if not (ep.style_dir / "overlay.html").exists():
         shutil.copy(SKILL / "assets/overlay.html", ep.lib / "overlay.html")
-    diagram = SKILL / "assets/diagram.js"  # 図解のスライド(cycle / hub / layers / matrix)。どのスタイルの slide.html も使う
-    if not (ep.lib / "diagram.js").exists() or (ep.lib / "diagram.js").read_bytes() != diagram.read_bytes():
-        shutil.copy(diagram, ep.lib / "diagram.js")
+    diagram = (SKILL / "assets/diagram.js").read_bytes()
+    if ep.portrait:
+        # 縦型だけ図解のはみ出し検査を画面に合わせ、横型の描画キャッシュを維持する
+        diagram = diagram.replace(b"r.bottom > 756 || r.right > 1344", b"r.bottom > innerHeight || r.right > innerWidth")
+    if not (ep.lib / "diagram.js").exists() or (ep.lib / "diagram.js").read_bytes() != diagram:
+        (ep.lib / "diagram.js").write_bytes(diagram)
     css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n' for fn, (_, fam, w, *_) in ep.fonts.items())
     (ep.lib / "fonts.css").write_text(css, encoding="utf-8")
     # 会議ごとの追加イラスト: icons.<style>.js があればそれを、なければ icons.js を lib/icons.js として使う
@@ -501,7 +519,14 @@ def sync_lib(ep, with_episode=True):
     src_icons = icon_source(ep)
     if not (ep.lib / "icons.js").exists() or (ep.lib / "icons.js").read_bytes() != src_icons.read_bytes():
         shutil.copy(src_icons, ep.lib / "icons.js")
-    parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode(), diagram.read_bytes()]
+    parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode(), diagram]
+    if ep.portrait:
+        cards = SKILL / "assets/cards-portrait.html"
+        shutil.copy(cards, ep.lib / "cards.html")
+        slides = (SKILL / "assets/slide.html").read_text(encoding="utf-8")
+        portrait = (SKILL / "assets/portrait.css").read_text(encoding="utf-8")
+        (ep.lib / "slide.html").write_text(slides.replace("</style>", portrait + "</style>"), encoding="utf-8")
+        parts.extend([ep.size, cards.read_bytes(), slides, portrait, ep.style.get("accent"), ep.style.get("subtitle_font")])
     if with_episode and (ep.digest / "episode.yaml").exists():
         e = ep.episode()
         (ep.lib / "episode.js").write_text("const EP = " + json.dumps(e, ensure_ascii=False, indent=1) + ";\n", encoding="utf-8")
@@ -1919,18 +1944,20 @@ def slide_timing(ep, name, narr, first, last):
     return lead, nd, lead + nd + tail
 
 
-def sub_lines(text):
-    """ナレーションの原稿を字幕の単位(2 行・1 行 28 字まで)に分ける"""
+def sub_lines(text, width=28):
+    """ナレーションの原稿を字幕の単位(2 行・1 行 width 字まで)に分ける"""
     out = []
     for sent in [x for x in re.split(r"(?<=[。！？!?])", text) if x.strip()]:
-        while len(sent) > 56:  # 長い文は、真ん中に近い読点で分ける
-            cut = min((m.end() for m in re.finditer("、", sent[:56])), key=lambda i: abs(i - len(sent) / 2), default=56)
+        while len(sent) > width * 2:  # 長い文は、真ん中に近い読点で分ける
+            cut = min((m.end() for m in re.finditer("、", sent[:width * 2])), key=lambda i: abs(i - len(sent) / 2), default=width * 2)
             out.append(sent[:cut]); sent = sent[cut:]
         out.append(sent)
     def wrap(x):
-        if len(x) <= 28:
+        if len(x) <= width:
             return x
         cut = min((m.end() for m in re.finditer("[、。]", x[:-1])), key=lambda i: abs(i - len(x) / 2), default=len(x) // 2)
+        if width < 28 and max(cut, len(x) - cut) > width:
+            cut = len(x) // 2
         return x[:cut] + "\\N" + x[cut:]
     return [wrap(x.strip()) for x in out if x.strip()]
 
@@ -1947,7 +1974,7 @@ def html_files(ep, src):
 
 
 def capture_html(ep, browser, url, fd, d, clock=False, alpha=False):
-    pg = new_page(browser, *((1920, 1080) if ep.full else (1344, 756)), service_workers="block")
+    pg = new_page(browser, *(ep.size if ep.full else (1344, 756)), service_workers="block")
     blocked = []
 
     def local(route):
@@ -2057,7 +2084,7 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
-            pg = new_page(b, 1344, 756)  # 全画面(layout: full)でも、ほかのスライドと同じく 1344x756 で描いて拡大する
+            pg = new_page(b, *ep.slide_size)
             pg.goto(lib.as_uri() + hs + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}&say={urllib.parse.quote(say)}")
             for x in capture_seq(ep, pg, fd, d, check=True):
                 print(f"警告: 本編 {ch}-{t + 1}" + (f".{s + 1}" if s is not None else "") + f" の図解({kind}): {x}")
@@ -2069,7 +2096,7 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
     key = sha("slide", libkey, sl, color, e.get("slide_font"), e.get("slide_paper"), media_hash(ep, img) if img else "")
     gif = img and str(img).lower().endswith(".gif")
     if force or not fresh(png, key) or (gif and not Path(str(png) + ".rect").exists()):
-        sp = new_page(b, 1344, 756)
+        sp = new_page(b, *ep.slide_size)
         sp.goto((ep.lib / "slide.html").as_uri() + hs)
         sp.wait_for_function("window.READY === true")
         if gif:  # gif は静止画の上に重ねる。#fig の画像の位置と大きさ(object-fit: contain の実寸)を控える
@@ -2100,12 +2127,12 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     out = seg / f"{sn}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
-    ass, lines = (ep.full_ass_head if ep.full else ep.ass_head), (sub_lines(text) if not ep.full or ep.cfg["full_subs"] else [])
+    ass, lines = (ep.full_ass_head if ep.full else ep.ass_head), (sub_lines(text, ep.line_width) if not ep.full or ep.cfg["full_subs"] else [])
     total_chars = sum(len(x) for x in lines) or 1
     at = lead
     for x in lines:  # 字幕の表示時間は文字数で按分する
         span = nd * len(x) / total_chars
-        pos = f"{ep.sub_x},1000" if ep.full else f"{ep.sub_x},972"
+        pos = ep.full_pos if ep.full else f"{ep.sub_x},972"
         ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{'Full' if ep.full else 'Sub'},,0,0,0,,{{\\pos({pos})}}{x}\n"
         at += span
     (seg / f"{sn}.ass").write_text(ass, encoding="utf-8")
@@ -2113,7 +2140,7 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     af = (f"[1:a]aresample=48000,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB,adelay={int(lead * 1000)}:all=1,apad[a]"
           if has else "[1:a]anull[a]")
     extra, pre = [], ""
-    W, H = (1920, 1080) if ep.full else (1344, 756)
+    W, H = ep.size if ep.full else (1344, 756)
     gi = 2 if ep.full else 3  # gif の入力番号(全画面では枠の画像を入れない)
     if vis[0] == "seq":
         vin = ["-framerate", ep.fps, "-i", vis[1] / "%05d.jpg"]
@@ -2124,7 +2151,7 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
         if vis[0] == "gif":
             x, y, w, h = vis[3]
             if ep.full:  # 静止画は 1344x756 で描いて全画面に拡大するので、gif の位置と大きさも同じ比で
-                k = 1920 / 1344
+                k = W / ep.slide_size[0]
                 x, y, w, h = round(x * k), round(y * k), round(w * k), round(h * k)
             extra = ["-ignore_loop", "0", "-t", f"{d:.3f}", "-i", vis[2]]
             pre = f"[{gi}:v]fps={ep.fps},scale={w}:{h}:flags=lanczos,format=rgba[g];"
@@ -2564,7 +2591,7 @@ def cmd_video(ep, a):
     def page():
         nonlocal p, b, pg
         if pg is None:
-            p, b, pg = browser()
+            p, b, pg = browser(*ep.size)
         return pg
 
     order, talk = [], {}  # talk: 区切りごとに (ナレーションを喋るか, カードか)。ワイプが使う
@@ -2627,14 +2654,16 @@ def cmd_video(ep, a):
             audio = ["-i", wav] if has_narr else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
             af = "[1:a]aresample=48000,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB,adelay=500:all=1,apad[a]" if has_narr else "[1:a]anull[a]"
             sub = ""
+            if not csubs:
+                (seg / f"c_{name}.ass").unlink(missing_ok=True)
             if csubs:
                 # ナレーションの字幕: カードを 88% に縮めて上に寄せ、下にできた帯に出す(カードの文字と重ならない)
                 # layout: full か card_subs_overlay では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
-                lines = sub_lines(narr[name]); total_chars = sum(len(x) for x in lines) or 1
+                lines = sub_lines(narr[name], ep.line_width); total_chars = sum(len(x) for x in lines) or 1
                 ass, at = (ep.full_ass_head if ep.card_overlay else ep.card_ass_head), 0.5
                 for x in lines:
                     span = nd * len(x) / total_chars
-                    style_, pos = ("Full", "960,1000") if ep.card_overlay else ("Narr", "960,1015")
+                    style_, pos = ("Full", ep.full_pos) if ep.card_overlay else ("Narr", "960,1015")
                     ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{style_},,0,0,0,,{{\\pos({pos})}}{x}\n"
                     at += span
                 (seg / f"c_{name}.ass").write_text(ass, encoding="utf-8")
@@ -2736,7 +2765,9 @@ def cmd_video(ep, a):
     ep.out.mkdir(exist_ok=True)
     shutil.copy(tmp, ep.movie)
     write_captions(ep.movie, cues)  # 焼き込んだ字幕と同じ文と時刻
-    if (ep.work / "thumb.png").exists():
+    if "c_opening" not in order:
+        run(["ffmpeg", "-v", "error", "-ss", "1", "-i", tmp, "-frames:v", "1", "-y", ep.thumb])
+    elif (ep.work / "thumb.png").exists():
         shutil.copy(ep.work / "thumb.png", ep.thumb)  # Slack などに動画と一緒に添える用
     (ep.work / "timeline.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
@@ -2752,7 +2783,7 @@ def cmd_video(ep, a):
 
 def cmd_status(ep, a):
     print("設定:")
-    for k in ("genre", "style", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
+    for k in ("genre", "style", "layout", "size", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
         print(f"  {k}: {ep.cfg[k]!r}")
     print(f"  スタイルのフォルダ: {ep.style_dir}")
     print(f"  プロジェクト共通(設定・ルール・用語集): {ep.digesta}" + (f"(用語集 {len(glossary(ep.digesta))} 語)" if ep.digesta.exists() else "(なし)"))

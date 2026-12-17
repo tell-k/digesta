@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; overflow:hidden; color:#172338; background:var(--paper); font:500 42px/1.5 var(--font),sans-serif }
+  body::before { content:""; position:absolute; width:720px; height:720px; border:130px solid var(--accent);
+    border-radius:50%; right:-460px; top:-510px; opacity:.12 }
+  header, footer, main { position:absolute; left:76px; right:104px; overflow-wrap:anywhere }
+  header { top:140px; color:var(--accent); font-weight:700; font-size:36px }
+  header::before { content:""; display:block; width:90px; height:12px; background:currentColor; margin-bottom:24px }
+  main { top:320px; height:970px; display:flex; flex-direction:column; justify-content:center; gap:36px }
+  main > * { flex:none; animation:rise .55s ease-out both }
+  h1 { margin:0; font-size:82px; line-height:1.34; text-wrap:balance }
+  b, mark { color:var(--accent); background:none }
+  article { background:#ffffffbd; border-left:10px solid var(--accent); padding:24px 32px; font-weight:700 }
+  small { display:block; font-size:32px; font-weight:500 }
+  footer { top:1560px; font-size:28px; color:#485369 }
+  img { width:100%; max-height:580px; object-fit:contain }
+  @keyframes rise { from { opacity:0; transform:translateY(36px) } }
+</style>
+<header></header><main></main><footer></footer>
+<script src="episode.js"></script>
+<script>
+  const q = new URLSearchParams(location.hash.slice(1)), id = q.get("id");
+  const ch = EP.chapters[+(q.get("ch") || 1) - 1], main = document.querySelector("main");
+  const root = document.documentElement.style;
+  root.setProperty("--font", EP.slide_font);
+  root.setProperty("--paper", EP.slide_paper);
+  root.setProperty("--accent", EP.accent);
+  document.querySelector("header").textContent = [EP.badge, EP.number].filter(Boolean).join("   /   ");
+  const add = (tag, value) => {
+    if (!value) return;
+    const el = document.createElement(tag);
+    el.innerHTML = value;
+    el.style.animationDelay = main.children.length * .16 + "s";
+    main.append(el);
+  };
+  if (id === "opening") {
+    add("h1", EP.label);
+    add("div", EP.series);
+    add("b", EP.date);
+    add("small", EP.opening_bubble);
+  } else if (id === "chapter") {
+    add("b", String(ch.n).padStart(2, "0"));
+    add("h1", ch.title);
+    add("div", ch.sub_card || ch.sub);
+    add("small", ch.who);
+  } else if (id === "recap") {
+    add("h1", ch.recap_title || "まとめ");
+    for (const r of ch.recap) add("article", r.text + "<small>" + (r.sub || "") + "</small>");
+  } else if (id === "ending") {
+    const img = new Image();
+    img.src = q.get("img");
+    main.append(img);
+    add("div", EP.ending.message);
+    add("small", EP.ending.sub);
+  } else if (id === "outro") {
+    const o = EP.outro, board = o.board;
+    add("h1", o.headline);
+    add("div", o.thanks);
+    if (board) {
+      add("small", [board.tag, board.lead].filter(Boolean).join("　"));
+      add("article", board.text);
+      for (const r of board.roles || []) add("small", [r.name, r.sub].filter(Boolean).join("　"));
+    }
+    add("b", o.bye);
+    document.querySelector("footer").textContent = EP.credit;
+  }
+  Promise.all([...document.images].map(im => im.decode())).then(async () => {
+    await document.fonts.ready;
+    for (let k = 1; k > .45 && main.scrollHeight > main.clientHeight; k -= .05)
+      for (const child of main.children) child.style.zoom = k;
+    const animations = document.getAnimations();
+    animations.forEach(a => a.pause());
+    window.seek = ms => animations.forEach(a => a.currentTime = ms);
+    window.END = Math.max(0, ...animations.map(a => a.effect.getComputedTiming().endTime));
+    window.READY = true;
+  });
+</script>
+</html>
