@@ -1631,8 +1631,10 @@ def overlays(ep, topic, warns):
                 if any(a < pos + d and pos < b for a, b in spans):
                     warns.append(f"telop が重なる: {at}秒")
                 spans.append((pos, pos + d))
-            if kind == "html" and not (ep.digest / item["html"]).is_file():
-                raise ValueError(f"overlays の HTML がない: {item['html']}")
+            if kind == "html":
+                src = (ep.digest / item["html"]).resolve()
+                if not src.is_relative_to(ep.digest) or not src.is_file():
+                    raise ValueError(f"overlays の HTML が digest 以下にない: {item['html']}")
             yield pos, d, params
 
 
@@ -1683,7 +1685,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     cv = "cv"
     for k, (pos, duration, fd) in enumerate(layers):
         inputs += ["-framerate", str(ep.fps), "-i", fd / "%05d.png"]
-        fc.append(f"[{n+k}:v]format=rgba,tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+{pos}/TB[ov{k}]")
+        fc.append(f"[{n+k}:v]format=rgba,tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+ceil({pos}/TB)[ov{k}]")
         fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
         cv = f"cv{k}"
     n += len(layers)
