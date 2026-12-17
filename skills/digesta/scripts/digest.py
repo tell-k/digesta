@@ -2239,8 +2239,8 @@ def icon_refs(data, path, decorative):
                 if isinstance(value, list):
                     for i, name in enumerate(value[:1] if key == "face" else value):
                         yield f"{where}[{i}]", name
-                elif value:
-                    yield where, value
+                elif value is not None:
+                    raise ValueError(f"{where} はイラスト名のリストで指定する")
             else:
                 yield from icon_refs(value, where, decorative)
 
@@ -2255,10 +2255,10 @@ def check_icons(ep, episode, cuts):
     refs.extend(icon_refs(cuts, "cuts.yaml", False))
     if not refs:
         return []
+    extra = icon_source(ep)
     p, b, pg = browser()
     try:
         pg.context.set_offline(True)
-        extra = icon_source(ep)
         source = script.read_text(encoding="utf-8")
         if extra.exists():
             source += "\n;\n" + extra.read_text(encoding="utf-8")
@@ -2434,7 +2434,10 @@ def check_texts(ep):
     for c in cards:
         if c not in want:
             warns.append(f"narration.md: 「## {c}」に対応するカードがない(読まれない)")
-    errs.extend(check_icons(ep, e, cuts))
+    try:
+        errs.extend(check_icons(ep, e, cuts))
+    except ValueError as exc:
+        errs.append(str(exc))
     return errs, warns
 
 
