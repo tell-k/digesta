@@ -51,6 +51,9 @@ GENRES = {
     "event": {"bgm_prompt": "Energetic instrumental groove, crisp drums and bright hooks, no vocals."},
 }
 
+# layout: wide の話題名を置く位置(ASS の配置と座標)。none は出さない
+TOPIC_TITLE_POS = {"top-left": "\\an7\\pos(60,48)", "top-right": "\\an9\\pos(1860,48)", "none": ""}
+
 DEFAULTS = {
     "genre": "meeting",
     "style": "doodle",  # 見た目のスタイル。styles_path の各フォルダか assets/styles/ にあるフォルダ名(doodle / business / …)
@@ -94,6 +97,7 @@ DEFAULTS = {
     # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
     # full = 枠なしの全画面(Web サービスの紹介動画など)。スライドは 1920x1080 で描き、カードは full_cards に挙げたものだけ出す。録画の切り抜き(clips)は使えない
     "layout": "wide",  # 録画は全幅、スライドは従来の枠付き
+    "topic_title": "top-left",  # layout: wide で冒頭 3 秒だけ出す話題名の位置: top-left / top-right / none。録画の左上にロゴがあるなら top-right
     "size": "1920x1080",  # layout: full のみ 1080x1920 も選べる
     "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
     "full_subs": True,  # layout: full で、スライドのナレーションを画面の下に字幕で出す(白い文字に黒い縁)
@@ -313,6 +317,8 @@ class Ep:
         self.full_pos = "500,1440" if self.portrait else "960,1000"
         self.line_width = 16 if self.portrait else 28
         self.wide = self.cfg["layout"] == "wide"
+        if self.cfg["topic_title"] not in TOPIC_TITLE_POS:
+            die(f"設定 topic_title は {' / '.join(TOPIC_TITLE_POS)}(いまは {self.cfg['topic_title']!r})")
         self.clip_size = (1920, 1080) if self.wide else (1344, 756)
         # カードの字幕を、カードを縮めずに重ねるか(全画面では常に重ねる)
         self.card_overlay = self.full or bool(self.cfg["card_subs_overlay"])
@@ -1827,7 +1833,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     clean = CLEAN if ep.cfg["clean_audio"] else "highpass=f=70"
     v = ep.video
     head = ep.full_ass_head if ep.wide else ep.ass_head
-    frame_key = ("wide", ch, topic["title"]) if ep.wide else Path(str(frame) + ".key").read_text(encoding="utf-8")
+    frame_key = ("wide", ch, topic["title"], ep.cfg["topic_title"]) if ep.wide else Path(str(frame) + ".key").read_text(encoding="utf-8")
     key = sha("topic", clips, crop_ch, clean, head, ep.paper, ep.fps, frame_key, v.stat().st_size)
     layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in overlays(ep, topic, [])]
     if layers:
@@ -1876,9 +1882,9 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
             if e3 <= s2:
                 continue
             ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},{style},,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
-    if ep.wide:
+    if ep.wide and TOPIC_TITLE_POS[ep.cfg["topic_title"]]:
         title = re.sub(r"[{}\\\r\n]", " ", str(topic["title"]))
-        ass += f"Dialogue: 1,0:00:00.00,{ass_ts(min(end, 3))},Full,Topic,0,0,0,,{{\\an7\\pos(60,48)\\fs40\\fad(150,350)}}{ch}  /  {title}\n"
+        ass += f"Dialogue: 1,0:00:00.00,{ass_ts(min(end, 3))},Full,Topic,0,0,0,,{{{TOPIC_TITLE_POS[ep.cfg['topic_title']]}\\fs40\\fad(150,350)}}{ch}  /  {title}\n"
     (seg / f"t{ch}{t}.ass").write_text(ass, encoding="utf-8")
     if overlap and n > 1:
         video, audio = "v0", "a0"
@@ -2811,7 +2817,7 @@ def cmd_video(ep, a):
 
 def cmd_status(ep, a):
     print("設定:")
-    for k in ("genre", "style", "layout", "size", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
+    for k in ("genre", "style", "layout", "topic_title", "size", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
         print(f"  {k}: {ep.cfg[k]!r}")
     print(f"  スタイルのフォルダ: {ep.style_dir}")
     print(f"  プロジェクト共通(設定・ルール・用語集): {ep.digesta}" + (f"(用語集 {len(glossary(ep.digesta))} 語)" if ep.digesta.exists() else "(なし)"))
