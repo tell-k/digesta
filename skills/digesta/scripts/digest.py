@@ -1670,19 +1670,65 @@ def media_hash(ep, rel):
     return hashlib.sha256(f.read_bytes()).hexdigest() if f.exists() else "missing"
 
 
-def capture_seq(ep, pg, fd, d, check=False):
+def html_files(ep, src):
+    files = src.parent.iterdir() if src.parent == ep.digest else src.parent.rglob("*")
+    return sorted((str(f.relative_to(src.parent)), f.stat().st_size, f.stat().st_mtime)
+                  for f in files if f.is_file() and f != src)
+
+
+def capture_html(ep, browser, url, fd, d, clock=False, alpha=False):
+    pg = new_page(browser, *((1920, 1080) if ep.full else (1344, 756)), service_workers="block")
+    blocked = []
+
+    def local(route):
+        if route.request.url.startswith("file:"):
+            return route.continue_()
+        blocked.append(route.request.url)
+        route.abort()
+
+    pg.context.route("**/*", local)
+    pg.context.route_web_socket("**/*", lambda ws: (blocked.append(ws.url), ws.close()))
+    try:
+        if clock:
+            pg.clock.install(time=0)
+            pg.clock.pause_at(1000)
+        pg.goto(url)
+        capture_seq(ep, pg, fd, d, clock=clock, alpha=alpha)
+    finally:
+        pg.close()
+        if blocked:
+            die("HTML の外部通信を遮断: " + ", ".join(blocked))
+
+
+def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False):
     """開いたページの CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ fd に撮る。
     check なら、撮る前に最後の時刻へ進め、図解の崩れ(diagram.js の dgCheck)を一覧で返す"""
-    end = pg.evaluate("""async () => {
+    pg.evaluate("""async () => {
       await document.fonts.ready;
       await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
-      if (window.PREPARE) await window.PREPARE();
+    }""")
+    if clock:
+        pg.evaluate("""() => {
+          window.__ready = false;
+          Promise.resolve(window.PREPARE?.()).then(() => window.__ready = true);
+        }""")
+        for _ in range(313):
+            if pg.evaluate("window.__ready"):
+                break
+            pg.clock.run_for(16)
+        else:
+            die("PREPARE が5秒以内に完了しません")
+    else:
+        pg.evaluate("async () => { if (window.PREPARE) await window.PREPARE(); }")
+    seek = pg.evaluate("typeof window.SEEK === 'function'")
+    end = pg.evaluate("""manual => {
       const anims = document.getAnimations();
       anims.forEach((a) => a.pause());
       window.__seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
+      if (manual) return window.DURATION ?? -1;
       const t = anims.map((a) => a.effect.getComputedTiming().endTime);
       return t.some((x) => !isFinite(x)) ? -1 : Math.max(0, ...t);
-    }""")
+    }""", seek or clock)
     rec = d if end < 0 else min(d, end / 1000 + 0.2)
     issues = []
     if check:
@@ -1690,8 +1736,18 @@ def capture_seq(ep, pg, fd, d, check=False):
         issues = pg.evaluate("window.dgCheck ? dgCheck() : []")
     n = max(1, math.ceil(rec * ep.fps))
     for i in range(n):
-        pg.evaluate(f"window.__seek({i * 1000 / ep.fps})")
-        pg.screenshot(path=str(fd / f"{i:05d}.jpg"), type="jpeg", quality=95)
+        ms = i * 1000 / ep.fps
+        if clock and i:
+            pg.clock.run_for(round(ms) - round((i - 1) * 1000 / ep.fps))
+        pg.evaluate("ms => window.__seek(ms)", ms)
+        if seek:
+            pg.evaluate("async ms => { await window.SEEK(ms); }", ms)
+            if not clock:
+                pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        if alpha:
+            pg.screenshot(path=str(fd / f"{i:05d}.png"), type="png", omit_background=True)
+        else:
+            pg.screenshot(path=str(fd / f"{i:05d}.jpg"), type="jpeg", quality=95)
     return issues
 
 
@@ -1708,16 +1764,14 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
     if kind == "html":
         src = ep.digest / sl["html"]
         key = sha("html", libkey, sl, color, src.read_bytes(), round(d, 2), ep.fps, ep.full,
-                  sorted((f.name, f.stat().st_size, f.stat().st_mtime) for f in src.parent.iterdir() if f.is_file() and f != src))
+                  html_files(ep, src))
         fd = fdir / f"html_{tag}"
         if force or not fresh(fd / "done", key):
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
-            pg = new_page(b, *((1920, 1080) if ep.full else (1344, 756)))
-            pg.goto(src.as_uri() + hs + f"&nd={d:.2f}")
-            capture_seq(ep, pg, fd, d)
-            pg.close()
+            capture_html(ep, b, src.as_uri() + hs + f"&nd={d:.2f}", fd, d, sl.get("clock", False))
+            (fd / "done").touch()
             mark(fd / "done", key)
         return ("seq", fd), key
     if kind in DIAGRAM_KINDS:
