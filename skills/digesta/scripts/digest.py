@@ -92,7 +92,7 @@ DEFAULTS = {
     "wipe_ring": "#ffffff",  # ワイプの縁の色
     # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
     # full = 枠なしの全画面(Web サービスの紹介動画など)。スライドは 1920x1080 で描き、カードは full_cards に挙げたものだけ出す。録画の切り抜き(clips)は使えない
-    "layout": "frame",
+    "layout": "wide",  # 録画は全幅、スライドは従来の枠付き
     "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
     "full_subs": True,  # layout: full で、スライドのナレーションを画面の下に字幕で出す(白い文字に黒い縁)
 }
@@ -155,6 +155,8 @@ def caption_cues(ass, offset):
         if not line.startswith("Dialogue:"):
             continue
         f = line.split(",", 9)
+        if f[4] == "Topic":
+            continue
         text = re.sub(r"\{[^}]*\}", "", f[9]).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ").strip()
         if text:
             cues.append((offset + ass_sec(f[1]), offset + ass_sec(f[2]), text))
@@ -296,9 +298,11 @@ class Ep:
         # カードのナレーションの字幕(下の帯に出す)
         self.card_ass_head = self.ass_head.replace("\n\n[Events]", "\nStyle: Narr,{font},46,&H0022262B,&H0022262B,&H00FFFFFF,&H00000000,0,0,0,0,100,100,1,0,1,0,0,5,60,60,0,1\n\n[Events]".replace("{font}", self.style.get("subtitle_font", "sans-serif")))
         self.has_intro = False
-        if self.cfg["layout"] not in ("frame", "full"):
-            die(f"設定 layout は frame か full(いまは {self.cfg['layout']!r})")
+        if self.cfg["layout"] not in ("wide", "frame", "full"):
+            die(f"設定 layout は wide / frame / full(いまは {self.cfg['layout']!r})")
         self.full = self.cfg["layout"] == "full"
+        self.wide = self.cfg["layout"] == "wide"
+        self.clip_size = (1920, 1080) if self.wide else (1344, 756)
         # カードの字幕を、カードを縮めずに重ねるか(全画面では常に重ねる)
         self.card_overlay = self.full or bool(self.cfg["card_subs_overlay"])
         fc = self.cfg["full_cards"]
@@ -1588,15 +1592,15 @@ def cmd_bgm(ep, a, need=420):
 
 
 # ---------- 動画 ----------
-def crop_filter(crop):
+def crop_filter(crop, width, height):
     if crop == "full":  # スライド領域の指定なし: 画面全体を使う
-        return f"scale=1344:756:force_original_aspect_ratio=decrease:flags=lanczos:{RGB_IN},pad=1344:756:(ow-iw)/2:(oh-ih)/2:white"
+        return f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos:{RGB_IN},pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:white"
     w, h, *_ = (int(x) for x in str(crop).split(":"))
     if abs(w / h - 16 / 9) < 0.02:
-        return f"crop={crop},scale=1344:756:flags=lanczos:{RGB_IN}"
+        return f"crop={crop},scale={width}:{height}:flags=lanczos:{RGB_IN}"
     if w / h < 16 / 9:
-        return f"crop={crop},scale=-2:756:flags=lanczos:{RGB_IN},pad=1344:756:(ow-iw)/2:0:white"
-    return f"crop={crop},scale=1344:-2:flags=lanczos:{RGB_IN},pad=1344:756:0:(oh-ih)/2:white"
+        return f"crop={crop},scale=-2:{height}:flags=lanczos:{RGB_IN},pad={width}:{height}:(ow-iw)/2:0:white"
+    return f"crop={crop},scale={width}:-2:flags=lanczos:{RGB_IN},pad={width}:{height}:0:(oh-ih)/2:white"
 
 
 def enc(ep):
@@ -1683,10 +1687,11 @@ def transition_names():
 
 def video_fx(ep, fx, duration):
     filters = []
+    width, height = ep.clip_size
     if fx.get("kenburns"):
         t = f"t/{duration}" if fx["kenburns"] == "in" else f"1-t/{duration}"
-        filters.extend([f"scale=w='2*ceil(672*(1+0.12*({t})))':h='2*ceil(378*(1+0.12*({t})))':eval=frame",
-                        "crop=1344:756", "setsar=1"])
+        filters.extend([f"scale=w='2*ceil({width//2}*(1+0.12*({t})))':h='2*ceil({height//2}*(1+0.12*({t})))':eval=frame",
+                        f"crop={width}:{height}", "setsar=1"])
     grade = fx.get("grade")
     if grade:
         if grade.startswith("lut:"):
@@ -1706,7 +1711,7 @@ def video_fx(ep, fx, duration):
     return filters
 
 
-def edges(ep, layer, specs, duration):
+def edges(ep, layer, specs, duration, size):
     """単色とだけ合成し、区切りの尺を保つ。"""
     for side, spec in specs.items():
         name, d = transition(spec)
@@ -1715,11 +1720,10 @@ def edges(ep, layer, specs, duration):
         if d > duration / 2:
             die(f"{side} の d は区切りの長さの半分まで")
         color = {"flash": "white", "dip": "black"}.get(name, ep.paper)
-        size = "1920x1080" if ep.full else "1344x756"
         inputs = "[paper][content]" if side == "in" else "[content][paper]"
         offset = 0 if side == "in" else duration - d
         norm = f"format=gbrp,setsar=1,setpts=PTS-STARTPTS,fps={ep.fps},settb=1/{ep.fps}"
-        layer += (f",{norm}[content];color=c={color}:s={size}:r={ep.fps}:d={d},{norm}[paper];"
+        layer += (f",{norm}[content];color=c={color}:s={size[0]}x{size[1]}:r={ep.fps}:d={d},{norm}[paper];"
                   f"{inputs}xfade=transition={xfade(name)}:duration={d}:offset={offset}")
     if specs:
         layer += f",tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration}"
@@ -1772,6 +1776,8 @@ def render_overlay(ep, browser, item, force):
     src = ep.digest / item["html"] if custom else ep.lib / "overlay.html"
     params = dict(item, font=re.sub(r" Bold$", "", ep.style.get("subtitle_font", "sans-serif")),
                   accent=ep.style.get("accent", "#215496"))
+    if ep.wide:
+        params["layout"] = "wide"
     key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), html_files(ep, src) if custom else [])
     fd = ep.work / "frames" / f"ov_{key}"
     if force or not fresh(fd / "done", key):
@@ -1791,7 +1797,9 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         die(f"cuts.yaml: {ch}章「{topic['title']}」に clips がない")
     clean = CLEAN if ep.cfg["clean_audio"] else "highpass=f=70"
     v = ep.video
-    key = sha("topic", clips, crop_ch, clean, ep.ass_head, ep.paper, ep.fps, Path(str(frame) + ".key").read_text(encoding="utf-8"), v.stat().st_size)
+    head = ep.full_ass_head if ep.wide else ep.ass_head
+    frame_key = ("wide", ch, topic["title"]) if ep.wide else Path(str(frame) + ".key").read_text(encoding="utf-8")
+    key = sha("topic", clips, crop_ch, clean, head, ep.paper, ep.fps, frame_key, v.stat().st_size)
     layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in overlays(ep, topic, [])]
     if layers:
         key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])
@@ -1804,7 +1812,8 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     out = seg / f"t{ch}{t}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
-    ass, inputs, fc = ep.ass_head, [], []
+    ass, inputs, fc = head, [], []
+    style = "Full" if ep.wide else "Sub"
     join, overlap = transition(topic["join"]) if "join" in topic else (None, 0)
     rows = list(timeline(topic))
     n = len(rows)
@@ -1812,7 +1821,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         crop = c.get("crop") or crop_ch or "full"
         inputs += ["-ss", f"{a:.3f}", "-t", f"{d * speed:.3f}", "-i", v]
         fx = clip_fx(topic, c)
-        vf = [crop_filter(crop)]
+        vf = [crop_filter(crop, *ep.clip_size)]
         af = f"[{i}:a]aresample=48000,{clean}"
         if speed != 1:
             vf.append(f"setpts=(PTS-STARTPTS)/{speed}")
@@ -1837,7 +1846,10 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
             s2, e3 = max(off, topic_time(a, off, speed, s)), min(limit, topic_time(a, off, speed, e2))
             if e3 <= s2:
                 continue
-            ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},Sub,,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
+            ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},{style},,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
+    if ep.wide:
+        title = re.sub(r"[{}\\\r\n]", " ", str(topic["title"]))
+        ass += f"Dialogue: 1,0:00:00.00,{ass_ts(min(end, 3))},Full,Topic,0,0,0,,{{\\an7\\pos(60,48)\\fs40\\fad(150,350)}}{ch}  /  {title}\n"
     (seg / f"t{ch}{t}.ass").write_text(ass, encoding="utf-8")
     if overlap and n > 1:
         video, audio = "v0", "a0"
@@ -1851,20 +1863,25 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     cv = "cv"
     for k, (pos, duration, fd) in enumerate(layers):
         inputs += ["-framerate", str(ep.fps), "-i", fd / "%05d.png"]
-        fc.append(f"[{n+k}:v]format=rgba,tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+ceil({pos}/TB)[ov{k}]")
+        scale = "scale=1920:1080," if ep.wide else ""
+        fc.append(f"[{n+k}:v]format=rgba,{scale}tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+ceil({pos}/TB)[ov{k}]")
         fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
         cv = f"cv{k}"
     n += len(layers)
-    layer = edges(ep, f"[{cv}]null", specs, end) if specs else None
-    fc.append((layer + "," if layer else f"[{cv}]") + f"pad=1920:1080:44:104:color={ep.paper}[pv]")
+    layer = edges(ep, f"[{cv}]null", specs, end, ep.clip_size) if specs else None
+    base = layer + "," if layer else f"[{cv}]"
+    if not ep.wide:
+        fc.append(base + f"pad=1920:1080:44:104:color={ep.paper}[pv]")
+        base = f"[pv][{n}:v]overlay=0:0:format=gbrp,"
+        inputs += ["-i", frame]
     fades = ""
     if "in" not in specs:
         fades += f"fade=t=in:st=0:d=0.3:color={ep.paper},"
     if "out" not in specs:
         fades += f"fade=t=out:st={end - 0.3:.3f}:d=0.3:color={ep.paper},"
-    fc.append(f"[pv][{n}:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]")
+    fc.append(f"{base}format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]")
     fc.append("[ca]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB[a]")
-    run(["ffmpeg", "-v", "error", "-y", *inputs, "-i", frame, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-t", f"{end:.3f}", *enc(ep), out], cwd=ep.work)
+    run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-t", f"{end:.3f}", *enc(ep), out], cwd=ep.work)
     mark(out, key)
     return end, True
 
@@ -2116,7 +2133,7 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
         fx.append(f"fade=t=in:st=0:d=0.2:color={ep.paper}")
     if not last:
         fx.append(f"fade=t=out:st={d - 0.2:.3f}:d=0.2:color={ep.paper}")
-    layer = edges(ep, layer, specs, d)
+    layer = edges(ep, layer, specs, d, (W, H))
     whole = ([f"fade=t=in:st=0:d=0.3:color={ep.paper}"] if first and "in" not in specs else []) + ([f"fade=t=out:st={d - 0.3:.3f}:d=0.3:color={ep.paper}"] if last and "out" not in specs else [])
     if ep.full:  # 枠なし: スライドが画面全体。話題の中のスライドの入れ替えも、画面全体を溶かす
         fc = (pre + layer + "".join("," + f for f in fx) + f",format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
@@ -2553,14 +2570,14 @@ def cmd_video(ep, a):
     for item in plan:
         if item[0] == "topic":
             _, ch, t = item
-            frame = None if ep.full else fdir / f"frame_{ch}_{t}.png"
+            sls = topic_slides(cuts[ch][t])
+            frame = None if ep.full or (ep.wide and not sls) else fdir / f"frame_{ch}_{t}.png"
             fkey = sha("frame", libkey, ep_slice(e, "frame", ch), t)
             if frame and (a.force or not fresh(frame, fkey)):
                 pg_ = page()
                 pg_.goto((ep.lib / "frame.html").as_uri() + f"#ch={ch}&topic={t}"); pg_.reload()
                 pg_.wait_for_function("window.READY === true")
                 pg_.screenshot(path=str(frame), omit_background=True); mark(frame, fkey)
-            sls = topic_slides(cuts[ch][t])
             if sls:
                 page()
                 for k, (s_, sl) in enumerate(sls):
