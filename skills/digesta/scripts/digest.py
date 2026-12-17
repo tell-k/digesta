@@ -493,8 +493,7 @@ def sync_lib(ep, with_episode=True):
     icons = ep.digest / "icons.js"
     if not icons.exists():
         icons.write_text("// この会議だけの追加イラスト。書き方は skill の references/grareco-guide.md を参照\nObject.assign(ICONS, {\n});\n", encoding="utf-8")
-    styled = ep.digest / f"icons.{ep.cfg['style']}.js"
-    src_icons = styled if styled.exists() else icons
+    src_icons = icon_source(ep)
     if not (ep.lib / "icons.js").exists() or (ep.lib / "icons.js").read_bytes() != src_icons.read_bytes():
         shutil.copy(src_icons, ep.lib / "icons.js")
     parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode(), diagram.read_bytes()]
@@ -2222,6 +2221,57 @@ def check_diagram(sl):
     return errs, warns
 
 
+def icon_source(ep):
+    styled = ep.digest / f"icons.{ep.cfg['style']}.js"
+    return styled if styled.exists() else ep.digest / "icons.js"
+
+
+def icon_refs(data, path, decorative):
+    if isinstance(data, list):
+        for i, item in enumerate(data):
+            yield from icon_refs(item, f"{path}[{i}]", decorative)
+    elif isinstance(data, dict):
+        for key, value in data.items():
+            where = f"{path}.{key}"
+            if key == "icon" and value:
+                yield where, value
+            elif key == "icons" or (decorative and key in ("deco", "face")):
+                if isinstance(value, list):
+                    for i, name in enumerate(value[:1] if key == "face" else value):
+                        yield f"{where}[{i}]", name
+                elif value is not None:
+                    raise ValueError(f"{where} はイラスト名のリストで指定する")
+            else:
+                yield from icon_refs(value, where, decorative)
+
+
+def check_icons(ep, episode, cuts):
+    # JS で組み立てる追加名も含め、描画側と同じ登録表を見る
+    script = next((ep.style_dir / name for name in ("pict.js", "doodle.js", "mono.js", "pop.js")
+                   if (ep.style_dir / name).is_file()), None)
+    if not script:
+        return []
+    refs = list(icon_refs(episode, "episode.yaml", script.name != "pict.js"))
+    refs.extend(icon_refs(cuts, "cuts.yaml", False))
+    if not refs:
+        return []
+    extra = icon_source(ep)
+    p, b, pg = browser()
+    try:
+        pg.context.set_offline(True)
+        source = script.read_text(encoding="utf-8")
+        if extra.exists():
+            source += "\n;\n" + extra.read_text(encoding="utf-8")
+        names = pg.evaluate("() => {\n" + source + "\n;return Object.keys(ICONS).filter(k => typeof ICONS[k] === 'function'); }")
+    except Exception as exc:
+        return [f"{script.name} / {extra.name} のイラスト名を読み取れない: {exc}"]
+    finally:
+        b.close()
+        p.stop()
+    return [f"{where}: イラスト「{name}」は {ep.cfg['style']} と {extra.name} に未登録"
+            for where, name in refs if name not in names]
+
+
 def check_texts(ep):
     """episode.yaml / cuts.yaml / narration.md の誤りを集める。(エラー一覧, 警告一覧) を返す。
     ビルドで止まる誤り(YAML が読めない、章番号の不一致)と、できあがりがおかしくなる誤り(字幕が区間の外、原稿の見出し漏れ)を、ビルド前に出す"""
@@ -2384,6 +2434,10 @@ def check_texts(ep):
     for c in cards:
         if c not in want:
             warns.append(f"narration.md: 「## {c}」に対応するカードがない(読まれない)")
+    try:
+        errs.extend(check_icons(ep, e, cuts))
+    except ValueError as exc:
+        errs.append(str(exc))
     return errs, warns
 
 
