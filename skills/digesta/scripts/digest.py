@@ -1949,28 +1949,33 @@ def slide_timing(ep, name, narr, first, last):
 
 def sub_lines(text, width=28):
     """ナレーションの原稿を字幕の単位(2 行・1 行 width 字まで)に分ける"""
-    out = []
-    for sent in [x for x in re.split(r"(?<=[。！？!?])", text) if x.strip()]:
-        while len(sent) > width * 2:  # 長い文は、真ん中に近い読点で分ける
-            cut = min((m.end() for m in re.finditer("、", sent[:width * 2])), key=lambda i: abs(i - len(sent) / 2), default=width * 2)
-            out.append(sent[:cut]); sent = sent[cut:]
-        out.append(sent)
+    def allowed(s, i):
+        return s[i] not in "、。！？!?）」』】" and s[i-1] not in "（「『【"
+
+    def priority(s, i, target):
+        return s[i-1] not in "、。", abs(i - target)
+
     lines = []
-    for x in map(str.strip, out):
-        if not x:
-            continue
-        if len(x) <= width:
-            lines.append(x)
-            continue
-        choices = range(len(x) - width, width + 1)
-        valid = [i for i in choices if x[i] not in "、。！？）」』】" and x[i-1] not in "（「『【"]
-        if not valid:
-            # 2行が満杯で句読点を追い込めないときは、前の行の末尾に含めて字幕を分ける
-            cut = width + 1 if x[width] in "、。！？）」』】" else width - 1
-            lines.extend(sub_lines(x[:cut], width) + sub_lines(x[cut:], width))
-            continue
-        cut = min(valid, key=lambda i: (x[i-1] not in "、。", abs(i - len(x) / 2)))
-        lines.append(x[:cut] + "\\N" + x[cut:])
+    for sent in re.split(r"(?<=[。！？!?])(?![、。！？!?）」』】])", text):
+        sent = sent.strip()
+        while sent:
+            # 字幕の切れ目と、その中の改行の両方で禁則を守れる位置を選ぶ
+            limit = min(width * 2, len(sent))
+            cuts = [i for i in range(1, limit + 1) if i == len(sent) or allowed(sent, i)]
+            cuts.sort(key=lambda i: (i != len(sent), priority(sent, i, min(len(sent) / 2, limit))))
+            for cut in cuts:
+                if cut <= width:
+                    lines.append(sent[:cut])
+                    break
+                breaks = [i for i in range(cut - width, width + 1) if allowed(sent, i)]
+                if breaks:
+                    i = min(breaks, key=lambda i: priority(sent, i, cut / 2))
+                    lines.append(sent[:i] + "\\N" + sent[i:cut])
+                    break
+            else:  # 記号だけが続き、禁則を満たせない
+                cut = width
+                lines.append(sent[:cut])
+            sent = sent[cut:]
     return lines
 
 
