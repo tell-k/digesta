@@ -32,6 +32,7 @@ digest/lib と digest/work は自動生成なので編集しない。
 """
 import argparse, base64, hashlib, ipaddress, json, math, os, re, shutil, socket, subprocess, sys, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
+from functools import cache
 
 import yaml
 
@@ -1588,13 +1589,122 @@ def enc(ep):
     return ["-c:v", "libx264", "-preset", "fast", "-crf", "15", *TAG, "-r", str(ep.fps), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
 
 
+def transition(spec):
+    if not isinstance(spec, dict) or not isinstance(spec.get("type"), str):
+        raise ValueError("トランジションに type が必要")
+    name = spec["type"]
+    if name == "cut":
+        return name, 0.0
+    d = float(spec.get("d", 0.3))
+    if not 0 < d <= 60:
+        raise ValueError("トランジションの d は0秒より長く60秒以内")
+    return name, d
+
+
+def xfade(name):
+    return {"flash": "fadewhite", "dip": "fadeblack"}.get(name, name)
+
+
+def clip_fx(topic, clip):
+    return {**topic.get("fx", {}), **clip.get("fx", {})}
+
+
 def timeline(topic):
     off = 0.0
+    overlap = transition(topic["join"])[1] if "join" in topic else 0
     for clip in topic["clips"]:
         start = float(clip["start"])
-        length = float(clip["end"]) - start
-        yield clip, start, off, length, 1.0
-        off += length
+        speed = float(clip_fx(topic, clip).get("speed", 1))
+        if not math.isfinite(speed) or speed <= 0:
+            raise ValueError("speed は正の数")
+        length = (float(clip["end"]) - start) / speed
+        yield clip, start, off, length, speed
+        off += length - overlap
+
+
+def lut_path(ep, grade):
+    return (ep.digest / grade[4:]).resolve()
+
+
+def check_effects(ep, topic):
+    if not topic.get("clips") and ("join" in topic or "fx" in topic):
+        raise ValueError("join / fx は clips の話題に指定する")
+    lengths = []
+    for clip, _, _, length, speed in timeline(topic) if topic.get("clips") else []:
+        lengths.append(length)
+        fx = clip_fx(topic, clip)
+        if set(fx) - {"speed", "smooth", "kenburns", "grade", "vignette", "letterbox"}:
+            raise ValueError(f"知らない fx: {fx}")
+        if "speed" in fx and clip.get("subs"):
+            raise ValueError("speed を指定した clip には字幕を書けない")
+        if fx.get("kenburns") not in (None, "in", "out"):
+            raise ValueError("kenburns は in / out")
+        grade = str(fx.get("grade", ""))
+        if grade.startswith("lut:"):
+            if not lut_path(ep, grade).is_file():
+                raise ValueError(f"LUT がない: {grade}")
+        elif grade not in ("", "warm", "cool", "film", "mono"):
+            raise ValueError(f"知らない grade: {grade}")
+    for side in ("in", "out", "join"):
+        if side not in topic:
+            continue
+        name, d = transition(topic[side])
+        if name != "cut" and xfade(name) not in transition_names():
+            raise ValueError(f"知らないトランジション: {name}")
+        targets = lengths if side == "join" else lengths[:1] if side == "in" else lengths[-1:]
+        if any(d > length / 2 for length in targets):
+            raise ValueError(f"{side} の d は clip の長さの半分まで")
+
+
+@cache
+def transition_names():
+    help_text = run(["ffmpeg", "-hide_banner", "-h", "filter=xfade"]).stdout
+    return set(re.findall(r"^\s+(\w+)\s+\d+\s+\S*FV", help_text, re.M))
+
+
+def video_fx(ep, fx, duration):
+    filters = []
+    if fx.get("kenburns"):
+        t = f"t/{duration}" if fx["kenburns"] == "in" else f"1-t/{duration}"
+        filters.extend([f"scale=w='2*ceil(672*(1+0.12*({t})))':h='2*ceil(378*(1+0.12*({t})))':eval=frame",
+                        "crop=1344:756", "setsar=1"])
+    grade = fx.get("grade")
+    if grade:
+        if grade.startswith("lut:"):
+            path = lut_path(ep, grade)
+            # フィルタ式にはユーザーのパスを埋め込まない
+            local = ep.work / ("lut_" + sha(path.read_bytes()) + path.suffix)
+            if not re.fullmatch(r"\.\w+", path.suffix):
+                raise ValueError("LUT の拡張子が不正")
+            if not local.exists():
+                shutil.copy(path, local)
+            filters.append(f"lut3d={local.name}")
+        else:
+            filters.append({"warm": "colortemperature=temperature=5200", "cool": "colortemperature=temperature=8500",
+                            "film": "curves=preset=vintage,eq=saturation=0.85", "mono": "hue=s=0"}[grade])
+    if fx.get("vignette"):
+        filters.append("vignette=PI/5")
+    if fx.get("letterbox"):
+        filters.extend(["drawbox=0:0:iw:92:black:t=fill", "drawbox=0:ih-92:iw:92:black:t=fill"])
+    return filters
+
+
+def edges(ep, layer, specs, duration):
+    """単色とだけ合成し、区切りの尺を保つ。"""
+    for side, spec in specs.items():
+        name, d = transition(spec)
+        if name == "cut":
+            continue
+        if d > duration / 2:
+            die(f"{side} の d は区切りの長さの半分まで")
+        color = {"flash": "white", "dip": "black"}.get(name, ep.paper)
+        size = "1920x1080" if ep.full else "1344x756"
+        inputs = "[paper][content]" if side == "in" else "[content][paper]"
+        offset = 0 if side == "in" else duration - d
+        norm = f"fps={ep.fps},format=gbrp,setsar=1,setpts=PTS-STARTPTS,fps={ep.fps},settb=1/{ep.fps}"
+        layer += (f",{norm}[content];color=c={color}:s={size}:r={ep.fps}:d={d},{norm}[paper];"
+                  f"{inputs}xfade=transition={xfade(name)}:duration={d}:offset={offset}")
+    return layer
 
 
 def topic_time(start, off, speed, at):
@@ -1666,22 +1776,58 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in overlays(ep, topic, [])]
     if layers:
         key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])
+    specs = {k: topic[k] for k in ("in", "out") if k in topic}
+    options = {k: topic[k] for k in ("fx", "join") if k in topic}
+    luts = [lut_path(ep, grade).read_bytes() for c in clips
+            if (grade := clip_fx(topic, c).get("grade", "")).startswith("lut:")]
+    if options or specs or luts:
+        key = sha(key, options, specs, *luts)
     out = seg / f"t{ch}{t}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
-    ass, off, inputs, fc = ep.ass_head, 0.0, [], []
-    for i, (c, a, off, d, speed) in enumerate(timeline(topic)):
+    ass, inputs, fc = ep.ass_head, [], []
+    join, overlap = transition(topic["join"]) if "join" in topic else (None, 0)
+    rows = list(timeline(topic))
+    n = len(rows)
+    for i, (c, a, off, d, speed) in enumerate(rows):
         crop = c.get("crop") or crop_ch or "full"
-        inputs += ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", v]
-        fc.append(f"[{i}:v]{crop_filter(crop)},fps={ep.fps},setsar=1,fade=t=in:st=0:d=0.25:color=white,fade=t=out:st={d - 0.25:.3f}:d=0.25:color=white[v{i}]")
-        fc.append(f"[{i}:a]aresample=48000,{clean},afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1[a{i}]")
+        inputs += ["-ss", f"{a:.3f}", "-t", f"{d * speed:.3f}", "-i", v]
+        fx = clip_fx(topic, c)
+        vf = [crop_filter(crop)]
+        af = f"[{i}:a]aresample=48000,{clean}"
+        if speed != 1:
+            vf.append(f"setpts=(PTS-STARTPTS)/{speed}")
+            af = f"anullsrc=r=48000:cl=stereo:d={d}"
+        if fx.get("smooth"):
+            vf.append(f"minterpolate=fps={ep.fps}:mi_mode=mci")
+        vf.extend([f"fps={ep.fps}", "setsar=1"])
+        if speed != 1 or fx.get("smooth") or overlap:
+            vf.extend([f"tpad=stop_mode=clone:stop_duration={d}", f"trim=duration={d}"])
+        vf.extend(video_fx(ep, fx, d))
+        if join is None:
+            vf.extend(["fade=t=in:st=0:d=0.25:color=white", f"fade=t=out:st={d - 0.25:.3f}:d=0.25:color=white"])
+            af += f",afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1"
+        if overlap:
+            vf.extend(["format=gbrp", "setpts=PTS-STARTPTS", f"fps={ep.fps}", f"settb=1/{ep.fps}"])
+            af += f",apad,atrim=duration={d},asetpts=N/SR/TB"
+        fc.extend([f"[{i}:v]" + ",".join(vf) + f"[v{i}]", af + f"[a{i}]"])
+        end = off + d
+        limit = min(end - 0.03, rows[i+1][2]) if i + 1 < n else end - 0.03
         for s, e2, text in c.get("subs") or []:
-            s2, e3 = max(off, topic_time(a, off, speed, s)), min(off + d - 0.03, topic_time(a, off, speed, e2))
+            s2, e3 = max(off, topic_time(a, off, speed, s)), min(limit, topic_time(a, off, speed, e2))
+            if e3 <= s2:
+                continue
             ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},Sub,,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
-        off += d
-    n = len(clips)
     (seg / f"t{ch}{t}.ass").write_text(ass, encoding="utf-8")
-    fc.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[cv][ca]")
+    if overlap and n > 1:
+        video, audio = "v0", "a0"
+        for i in range(1, n):
+            fc.append(f"[{video}][v{i}]xfade=transition={xfade(join)}:duration={overlap}:offset={rows[i][2]}[x{i}]")
+            fc.append(f"[{audio}][a{i}]acrossfade=d={overlap}[y{i}]")
+            video, audio = f"x{i}", f"y{i}"
+        fc.extend([f"[{video}]null[cv]", f"[{audio}]anull[ca]"])
+    else:
+        fc.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[cv][ca]")
     cv = "cv"
     for k, (pos, duration, fd) in enumerate(layers):
         inputs += ["-framerate", str(ep.fps), "-i", fd / "%05d.png"]
@@ -1689,13 +1835,18 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
         cv = f"cv{k}"
     n += len(layers)
-    fc.append(f"[{cv}]pad=1920:1080:44:104:color={ep.paper}[pv]")
-    fc.append(f"[pv][{n}:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,"
-              f"fade=t=in:st=0:d=0.3:color={ep.paper},fade=t=out:st={off - 0.3:.3f}:d=0.3:color={ep.paper},{TOYUV}[v]")
+    layer = edges(ep, f"[{cv}]null", specs, end) if specs else None
+    fc.append((layer + "," if layer else f"[{cv}]") + f"pad=1920:1080:44:104:color={ep.paper}[pv]")
+    fades = ""
+    if "in" not in specs:
+        fades += f"fade=t=in:st=0:d=0.3:color={ep.paper},"
+    if "out" not in specs:
+        fades += f"fade=t=out:st={end - 0.3:.3f}:d=0.3:color={ep.paper},"
+    fc.append(f"[pv][{n}:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]")
     fc.append("[ca]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB[a]")
-    run(["ffmpeg", "-v", "error", "-y", *inputs, "-i", frame, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-t", f"{off:.3f}", *enc(ep), out], cwd=ep.work)
+    run(["ffmpeg", "-v", "error", "-y", *inputs, "-i", frame, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-t", f"{end:.3f}", *enc(ep), out], cwd=ep.work)
     mark(out, key)
-    return off, True
+    return end, True
 
 
 def slide_name(ch, t, s=None):
@@ -1894,7 +2045,7 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
     return ("still", png), key
 
 
-def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, force):
+def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, force, topic):
     """録画がない話題のスライド 1 枚: 映像の素を枠に入れ、ナレーションを声と字幕にする。
     話題の最初のスライドは画面全体をフェードインし、最後のスライドは画面全体をフェードアウトする。間のスライドは枠を残し、中身だけを入れ替える"""
     name = slide_name(ch, t, s)
@@ -1904,6 +2055,9 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     lead, nd, d = slide_timing(ep, name, narr, first, last)
     key = sha("slide2", ep.sub_x, Path(str(frame) + ".key").read_text(encoding="utf-8") if frame else ("full", ep.cfg["full_subs"], ep.full_ass_head), vkey, text,
               hashlib.sha256(wav.read_bytes()).hexdigest() if has else "", ep.ass_head, ep.paper, ep.fps, first, last, round(d, 3))
+    specs = {k: topic[k] for k, active in (("in", first), ("out", last)) if active and k in topic}
+    if specs:
+        key = sha(key, specs)
     sn = slide_seg_name(ch, t, s)
     out = seg / f"{sn}.mkv"
     if not force and fresh(out, key):
@@ -1942,7 +2096,8 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
         fx.append(f"fade=t=in:st=0:d=0.2:color={ep.paper}")
     if not last:
         fx.append(f"fade=t=out:st={d - 0.2:.3f}:d=0.2:color={ep.paper}")
-    whole = ([f"fade=t=in:st=0:d=0.3:color={ep.paper}"] if first else []) + ([f"fade=t=out:st={d - 0.3:.3f}:d=0.3:color={ep.paper}"] if last else [])
+    layer = edges(ep, layer, specs, d)
+    whole = ([f"fade=t=in:st=0:d=0.3:color={ep.paper}"] if first and "in" not in specs else []) + ([f"fade=t=out:st={d - 0.3:.3f}:d=0.3:color={ep.paper}"] if last and "out" not in specs else [])
     if ep.full:  # 枠なし: スライドが画面全体。話題の中のスライドの入れ替えも、画面全体を溶かす
         fc = (pre + layer + "".join("," + f for f in fx) + f",format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
               + "".join(f + "," for f in whole) + f"{TOYUV}[v];{af}")
@@ -2094,6 +2249,7 @@ def check_texts(ep):
         n = c.get("chapter")
         for t in c.get("topics") or []:
             try:
+                check_effects(ep, t)
                 list(overlays(ep, t, warns))
             except (ValueError, KeyError, TypeError) as exc:
                 errs.append(f"cuts.yaml: {n}章「{t.get('title')}」: {exc}")
@@ -2236,7 +2392,7 @@ def cmd_plan(ep, a):
                     how = "" if (ep.work / "narr" / f"{nm}.wav").exists() and nm in cards else "*"
                     add(slide_seg_name(n, t, s_), d, how + " " + sl.get("kind", "text"))
                 continue
-            d = sum(float(c["end"]) - float(c["start"]) for c in topic.get("clips") or [])
+            d = max(off + length for _, _, off, length, _ in timeline(topic))
             add(f"t{n}{t}", d)
         if ch.get("recap") and ep.card_on("recap"):
             d, how = card_len(f"recap{n}", 0.8); add(f"recap{n}", d, how)
@@ -2322,7 +2478,7 @@ def cmd_video(ep, a):
                     first, last = k == 0, k == len(sls) - 1
                     lead0, nd0, d0 = slide_timing(ep, slide_name(ch, t, s_), narr, first, last)
                     vis, vkey = render_slide(ep, b, e, ch, t, s_, sl, d0, libkey, fdir, a.force, lead0, nd0, narr.get(slide_name(ch, t, s_), ""))
-                    d, did = build_slide_seg(ep, ch, t, s_, frame, vis, vkey, seg, narr, first, last, a.force)
+                    d, did = build_slide_seg(ep, ch, t, s_, frame, vis, vkey, seg, narr, first, last, a.force, cuts[ch][t])
                     sn = slide_seg_name(ch, t, s_)
                     if did:
                         made.append(sn); print(f"本編 {ch}-{t + 1}" + (f".{s_ + 1}" if s_ is not None else "") + f"「{cuts[ch][t]['title']}」 {sl.get('kind', 'text')} {d:.1f}s")
