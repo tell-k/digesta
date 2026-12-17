@@ -13,6 +13,7 @@ fonts:
   NotoSansJP-Bold.ttf: [notosansjp, Noto Sans JP, 700, "NotoSansJP[wght].ttf"]
   NotoSansJP-Black.ttf: [notosansjp, Noto Sans JP, 900, "NotoSansJP[wght].ttf"]
 subtitle_font: Noto Sans JP Bold
+accent: "#285847"
 paper: 0xffffff
 bgm_prompt: >-
   Create a 3-minute instrumental background track for a clear, trustworthy briefing video that explains recent updates.

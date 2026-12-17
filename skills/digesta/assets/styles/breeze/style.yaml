@@ -8,6 +8,7 @@ fonts:
   ZenMaruGothic-Bold.ttf: [zenmarugothic, Zen Maru Gothic, 700]
   ZenMaruGothic-Black.ttf: [zenmarugothic, Zen Maru Gothic, 900]
 subtitle_font: Zen Maru Gothic Bold
+accent: "#176779"
 paper: "0xf2f5fa"
 bgm_prompt: >-
   Create a 3-minute instrumental background track for a bright, friendly recap video of an internal tech study session.

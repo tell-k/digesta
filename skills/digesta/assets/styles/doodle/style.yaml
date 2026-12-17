@@ -10,6 +10,7 @@ fonts:  # Google Fonts(OFL)から取得する。ファイル名: [リポジト�
   ZenMaruGothic-Black.ttf: [zenmarugothic, Zen Maru Gothic, 900]
   MochiyPopOne-Regular.ttf: [mochiypopone, Mochiy Pop One, 400]
 subtitle_font: Zen Maru Gothic Bold   # 動画の字幕フォント(libass に渡す名前)
+accent: "#994622"
 paper: 0xfdf7e8                       # 動画の背景色(フェードの色)
 bgm_prompt: >-
   Create a 3-minute instrumental background track for a friendly, hand-drawn style recap video of a team meeting.

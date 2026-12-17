@@ -459,13 +459,15 @@ def sync_lib(ep, with_episode=True):
     ensure_fonts(ep.fonts)
     ep.lib.mkdir(parents=True, exist_ok=True)
     for f in ep.lib.iterdir():  # 別のスタイルの残骸を消す
-        if f.name not in ("fonts.css", "episode.js", "icons.js", "slide.html", "diagram.js") and not (ep.style_dir / f.name).exists():
+        if f.name not in ("fonts.css", "episode.js", "icons.js", "slide.html", "overlay.html", "diagram.js") and not (ep.style_dir / f.name).exists():
             f.unlink()
     for f in ep.style_dir.iterdir():
         if not (ep.lib / f.name).exists() or (ep.lib / f.name).read_bytes() != f.read_bytes():
             shutil.copy(f, ep.lib / f.name)
     if not (ep.style_dir / "slide.html").exists():  # 録画がない話題のスライド。スタイルに無ければ共通の雛形を使う
         shutil.copy(SKILL / "assets/slide.html", ep.lib / "slide.html")
+    if not (ep.style_dir / "overlay.html").exists():
+        shutil.copy(SKILL / "assets/overlay.html", ep.lib / "overlay.html")
     diagram = SKILL / "assets/diagram.js"  # 図解のスライド(cycle / hub / layers / matrix)。どのスタイルの slide.html も使う
     if not (ep.lib / "diagram.js").exists() or (ep.lib / "diagram.js").read_bytes() != diagram.read_bytes():
         shutil.copy(diagram, ep.lib / "diagram.js")
@@ -674,12 +676,16 @@ def cmd_frames(ep, a):
     for f in tmp.glob("*.png"):
         f.unlink()
     tiles = []
+    topics = {f"t{ch}{i}": topic for ch, group in ep.cuts(False).items() for i, topic in enumerate(group)}
     for n in order:
         f = seg / f"{n}.mkv"; d = dur_of(f)
         if n.startswith("c_"):
             times = [d * 0.6]
         else:
             times = [min(1.5, d / 2), max(d - 1.2, d / 2)] if a.all else [min(1.5, d / 2)]
+        for pos, length, _ in overlays(ep, topics.get(n, {}), []):
+            if pos < d:
+                times.append(pos + min(length, d - pos) / 2)
         for t in times:
             out = tmp / f"{len(tiles):03d}.png"
             run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", f, "-frames:v", "1", "-vf", "scale=480:-1", "-y", out])
@@ -1582,7 +1588,72 @@ def enc(ep):
     return ["-c:v", "libx264", "-preset", "fast", "-crf", "15", *TAG, "-r", str(ep.fps), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
 
 
-def build_topic(ep, e, ch, t, topic, frame, seg, force):
+def timeline(topic):
+    off = 0.0
+    for clip in topic["clips"]:
+        start = float(clip["start"])
+        length = float(clip["end"]) - start
+        yield clip, start, off, length, 1.0
+        off += length
+
+
+def topic_time(start, off, speed, at):
+    return off + (float(at) - start) / speed
+
+
+def overlays(ep, topic, warns):
+    spans = []
+    for field, kind, required, default in (("telop", "telop", "text", 2.5), ("lower_third", "lower", "name", 4), ("overlays", "html", "html", 3)):
+        if field not in topic:
+            continue
+        if not topic.get("clips") or not isinstance(topic[field], list):
+            raise ValueError(f"{field} は clips の話題にリストで指定する")
+        for item in topic[field]:
+            if not isinstance(item, dict) or not item.get(required):
+                raise ValueError(f"{field} に {required} が必要")
+            at = float(item.get("at", -1))
+            for clip, start, off, length, speed in timeline(topic):
+                if start <= at < float(clip["end"]):
+                    break
+            else:
+                raise ValueError(f"{field} の at={at} が clips の範囲外")
+            pos = topic_time(start, off, speed, at)
+            d = (float(item["end"]) - at) / speed if "end" in item else float(item.get("d", default))
+            if not math.isfinite(d) or d <= 0:
+                raise ValueError(f"{field} の表示時間が不正")
+            params = dict(item, kind=kind, d=d)
+            if kind == "telop":
+                style = params.setdefault("style", "impact")
+                if style not in ("impact", "keyword", "quote"):
+                    raise ValueError(f"telop の style が不正: {style}")
+                if style != "quote" and len(str(item["text"])) > (16 if style == "impact" else 8):
+                    warns.append(f"telop が長い: {item['text']}")
+                if any(a < pos + d and pos < b for a, b in spans):
+                    warns.append(f"telop が重なる: {at}秒")
+                spans.append((pos, pos + d))
+            if kind == "html" and not (ep.digest / item["html"]).is_file():
+                raise ValueError(f"overlays の HTML がない: {item['html']}")
+            yield pos, d, params
+
+
+def render_overlay(ep, browser, item, force):
+    custom = item["kind"] == "html"
+    src = ep.digest / item["html"] if custom else ep.lib / "overlay.html"
+    params = dict(item, font=re.sub(r" Bold$", "", ep.style.get("subtitle_font", "sans-serif")),
+                  accent=ep.style.get("accent", "#215496"))
+    key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), html_files(ep, src) if custom else [])
+    fd = ep.work / "frames" / f"ov_{key}"
+    if force or not fresh(fd / "done", key):
+        if fd.exists():
+            shutil.rmtree(fd)
+        fd.mkdir()
+        capture_html(ep, browser, src.as_uri() + "#" + urllib.parse.urlencode(params), fd, item["d"], item.get("clock", False), alpha=True)
+        (fd / "done").touch()
+        mark(fd / "done", key)
+    return fd
+
+
+def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     crop_ch = e["chapters"][ch - 1].get("crop")
     clips = topic.get("clips") or []
     if not clips:
@@ -1590,25 +1661,33 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force):
     clean = CLEAN if ep.cfg["clean_audio"] else "highpass=f=70"
     v = ep.video
     key = sha("topic", clips, crop_ch, clean, ep.ass_head, ep.paper, ep.fps, Path(str(frame) + ".key").read_text(encoding="utf-8"), v.stat().st_size)
+    layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in overlays(ep, topic, [])]
+    if layers:
+        key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])
     out = seg / f"t{ch}{t}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
     ass, off, inputs, fc = ep.ass_head, 0.0, [], []
-    for i, c in enumerate(clips):
-        a, b = float(c["start"]), float(c["end"])
+    for i, (c, a, off, d, speed) in enumerate(timeline(topic)):
         crop = c.get("crop") or crop_ch or "full"
-        d = b - a
         inputs += ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", v]
         fc.append(f"[{i}:v]{crop_filter(crop)},fps={ep.fps},setsar=1,fade=t=in:st=0:d=0.25:color=white,fade=t=out:st={d - 0.25:.3f}:d=0.25:color=white[v{i}]")
         fc.append(f"[{i}:a]aresample=48000,{clean},afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1[a{i}]")
         for s, e2, text in c.get("subs") or []:
-            s2, e3 = off + max(float(s) - a, 0.0), off + min(float(e2) - a, d - 0.03)
+            s2, e3 = max(off, topic_time(a, off, speed, s)), min(off + d - 0.03, topic_time(a, off, speed, e2))
             ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},Sub,,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
         off += d
     n = len(clips)
     (seg / f"t{ch}{t}.ass").write_text(ass, encoding="utf-8")
     fc.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[cv][ca]")
-    fc.append(f"[cv]pad=1920:1080:44:104:color={ep.paper}[pv]")
+    cv = "cv"
+    for k, (pos, duration, fd) in enumerate(layers):
+        inputs += ["-framerate", str(ep.fps), "-i", fd / "%05d.png"]
+        fc.append(f"[{n+k}:v]format=rgba,tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+{pos}/TB[ov{k}]")
+        fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
+        cv = f"cv{k}"
+    n += len(layers)
+    fc.append(f"[{cv}]pad=1920:1080:44:104:color={ep.paper}[pv]")
     fc.append(f"[pv][{n}:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,"
               f"fade=t=in:st=0:d=0.3:color={ep.paper},fade=t=out:st={off - 0.3:.3f}:d=0.3:color={ep.paper},{TOYUV}[v]")
     fc.append("[ca]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB[a]")
@@ -2012,6 +2091,10 @@ def check_texts(ep):
     for c in (cuts if isinstance(cuts, list) else []):
         n = c.get("chapter")
         for t in c.get("topics") or []:
+            try:
+                list(overlays(ep, t, warns))
+            except (ValueError, KeyError, TypeError) as exc:
+                errs.append(f"cuts.yaml: {n}章「{t.get('title')}」: {exc}")
             if len(str(t.get("title", ""))) > 14:
                 warns.append(f"cuts.yaml: {n}章「{t.get('title')}」の題名が長い(目安 12 字)")
             if not t.get("clips") and not t.get("slide") and not t.get("slides"):
@@ -2243,7 +2326,9 @@ def cmd_video(ep, a):
                         made.append(sn); print(f"本編 {ch}-{t + 1}" + (f".{s_ + 1}" if s_ is not None else "") + f"「{cuts[ch][t]['title']}」 {sl.get('kind', 'text')} {d:.1f}s")
                     order.append(sn); talk[sn] = (bool(narr.get(slide_name(ch, t, s_))), False, slide_name(ch, t, s_), lead0)
                 continue
-            d, did = build_topic(ep, e, ch, t, cuts[ch][t], frame, seg, a.force)
+            if any(cuts[ch][t].get(k) for k in ("telop", "lower_third", "overlays")):
+                page()
+            d, did = build_topic(ep, e, ch, t, cuts[ch][t], frame, seg, a.force, b)
             if did:
                 made.append(f"t{ch}{t}"); print(f"本編 {ch}-{t + 1}「{cuts[ch][t]['title']}」 {d:.1f}s")
             order.append(f"t{ch}{t}"); talk[f"t{ch}{t}"] = (False, False, None, 0.0)

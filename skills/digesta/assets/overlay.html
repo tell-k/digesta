@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+body { margin:0; color:white; font-weight:700 }
+main { position:absolute; bottom:14%; left:6%; max-width:88%; box-sizing:border-box;
+  background:var(--accent); padding:12px 32px; font-size:58px; border-radius:14px;
+  overflow-wrap:anywhere; animation:enter .3s both }
+.impact,.quote { left:50%; translate:-50% 0; width:max-content; text-align:center }
+.impact { font-size:70px; animation-timing-function:cubic-bezier(.2,1.7,.45,1) }
+.quote { font-size:48px; background:#172034ec; border-left:12px solid var(--accent) }
+.lower { bottom:6%; left:4%; font-size:46px }
+small { display:block; font-size:28px }
+@keyframes enter { from { opacity:0; transform:translateY(28px) scale(.8) } }
+</style>
+<main></main>
+<script>
+const q = new URLSearchParams(location.hash.slice(1)), box = document.querySelector("main");
+box.style.setProperty("--accent", q.get("accent"));
+box.style.fontFamily = q.get("font");
+box.className = q.get("kind") === "lower" ? "lower" : q.get("style");
+box.textContent = box.className === "lower" ? q.get("name") :
+  box.className === "quote" ? "「" + q.get("text") + "」" : q.get("text");
+if (q.get("role")) box.appendChild(document.createElement("small")).textContent = q.get("role");
+window.PREPARE = async () => {
+  await document.fonts.ready;
+  while ((box.scrollHeight > 550 || box.scrollWidth > 1184) && parseFloat(getComputedStyle(box).fontSize) > 24)
+    box.style.fontSize = parseFloat(getComputedStyle(box).fontSize) - 2 + "px";
+};
+</script>

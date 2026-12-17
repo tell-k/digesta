@@ -5,6 +5,7 @@ fonts:
   BIZUDPGothic-Regular.ttf: [bizudpgothic, BIZ UDPGothic, 400]
   BIZUDPGothic-Bold.ttf: [bizudpgothic, BIZ UDPGothic, 700]
 subtitle_font: BIZ UDPGothic Bold
+accent: "#174587"
 paper: 0xffffff
 bgm_prompt: >-
   Create a 3-minute instrumental background track for a calm corporate recap video of a business meeting.

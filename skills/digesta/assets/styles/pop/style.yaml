@@ -9,6 +9,7 @@ fonts:
   ZenMaruGothic-Bold.ttf: [zenmarugothic, Zen Maru Gothic, 700]
   ZenMaruGothic-Black.ttf: [zenmarugothic, Zen Maru Gothic, 900]
 subtitle_font: Zen Maru Gothic Bold
+accent: "#ac205d"
 paper: 0xffffff
 # キャラクター画像のプロンプトの先頭に付く共通の指示。chars.yaml には見た目とポーズだけを書く
 char_style: >-
