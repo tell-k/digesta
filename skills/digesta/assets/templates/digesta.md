@@ -11,6 +11,7 @@ bgm_gain: 0.166          # BGM の基準音量。大きくするなら 0.25、�
 clean_audio: true        # 元音声の整音(低域カット・軽いノイズ除去・軽いコンプレッサー)
 credit: ""               # 動画の締めカード最下部の表記。voicevox を使うときは必須(例: ナレーション VOICEVOX:四国めたん)
 # layout: wide            # wide は録画を全幅表示、frame は右目次付き、full はスライド専用
+# size: 1080x1920         # 縦型は layout: full 専用。既定は 1920x1080
 # style: doodle           # 見た目: doodle / business / mono / pop。styles_path のフォルダにあるスタイル名も使える
 # styles_path: ""         # 同梱していないスタイルを探すフォルダ(: 区切り。相対パスはこのフォルダから)
 ---

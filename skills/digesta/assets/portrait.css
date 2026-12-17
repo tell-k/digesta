@@ -1,0 +1,15 @@
+body { width:1080px; height:1920px }
+#s { inset:0 0 600px; padding:150px 100px 40px 76px; justify-content:center; overflow-wrap:anywhere }
+#s::before { top:104px; left:76px; width:110px; height:12px }
+#s h1 { font-size:72px; margin-bottom:54px; text-wrap:balance }
+#s li { font-size:44px }
+#s .label { font-size:32px; margin-bottom:34px }
+#s .note { margin-top:28px; font-size:30px }
+#s .row, #s .dg-flow, #s .dg-stats { flex-direction:column }
+#s .browser { flex:0 1 540px }
+#s .row ul, #s .side { flex:0 1 auto }
+#s .row li { font-size:36px }
+#s .dg-fnode, #s .dg-stat { flex:0 1 auto; width:90%; max-width:none; justify-content:center }
+#s .dg-arrow { flex:0 0 4px; width:46px; rotate:90deg; margin:34px 0 }
+#s .dg-cards, #s .dg-compare { grid-template-columns:1fr; align-content:center; gap:22px }
+#s .dg-big { font-size:72px }

@@ -358,7 +358,7 @@ function dgCheck() {
   const frame = root.getBoundingClientRect();
   for (const el of root.querySelectorAll(".dg-b")) {
     const r = el.getBoundingClientRect();
-    if (r.left < frame.left - 2 || r.top < frame.top - 2 || r.right > frame.right + 2 || r.bottom > frame.bottom + 2 || r.bottom > 756 || r.right > 1344) {
+    if (r.left < frame.left - 2 || r.top < frame.top - 2 || r.right > frame.right + 2 || r.bottom > frame.bottom + 2 || r.bottom > innerHeight || r.right > innerWidth) {
       out.push(`${name(el)}が図の枠からはみ出している(要素を減らすか、文を短くする)`);
     }
   }
