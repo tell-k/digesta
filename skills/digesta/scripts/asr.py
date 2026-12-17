@@ -119,7 +119,8 @@ def gemini_allowed(root):
     """会議の設定が external_api: allow で、Gemini のキーがあるか(digest.py の設定の読み方をそのまま使う)"""
     sys.path.insert(0, str(Path(__file__).parent))
     import digest
-    return digest.Ep(root).cfg["external_api"] == "allow" and bool(digest.gemini_key_source()[0])
+    cfg = digest.Ep(root).cfg
+    return cfg["genre"] != "wedding" and cfg["external_api"] == "allow" and bool(digest.gemini_key_source()[0])
 
 
 def gemini_transcribe(root, wavs):
