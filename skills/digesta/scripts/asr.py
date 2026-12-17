@@ -456,8 +456,12 @@ def moment_sheet(video, path, top, duration):
         for j, t in enumerate((row["span"][0], row["t"], row["span"][1])):
             t = min(t, max(0, duration - 0.1))
             vf = "scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2"
-            data = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(video),
-                                            "-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-c:v", "png", "-"])
+            # 低fpsの末尾では指定時刻以降にフレームがないことがある
+            for t in (t, max(0, t - 1)):
+                data = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(video),
+                                                "-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-c:v", "png", "-"])
+                if data:
+                    break
             x, y = j * 320, i * 180
             if data:
                 sheet.paste(Image.open(BytesIO(data)), (x, y))
@@ -473,8 +477,8 @@ def moments(root, args):
     parser.add_argument("--top", type=int, default=20)
     parser.add_argument("--visual", action="store_true")
     opts = parser.parse_args(args)
-    if opts.top < 1:
-        parser.error("--top は正の整数")
+    if not 1 <= opts.top <= 363:
+        parser.error("--top は1〜363(JPEG の高さ上限まで)")
     ep = digest.Ep(root)
     ep.work.mkdir(parents=True, exist_ok=True)
     video = ep.video
@@ -488,7 +492,12 @@ def moments(root, args):
             caps.append((t, t, "", text))
     events = [(a, ["words"], 1) for a, _, _, text in caps
               if re.search(pattern + r"|[（(【\[]\s*(拍手|笑い?|音楽|歓声|applause|laughter|music)", text, re.I)]
-    events.extend(audio_peaks(video))
+    streams = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+                                       "-of", "csv=p=0", str(video)], text=True).splitlines()
+    if "video" not in streams:
+        sys.exit("moments には映像のある録画が必要")
+    if "audio" in streams:
+        events.extend(audio_peaks(video))
     if opts.visual:
         events.extend(visual_peaks(video))
     rows = list(moment_rows(events, caps, duration, weights))
