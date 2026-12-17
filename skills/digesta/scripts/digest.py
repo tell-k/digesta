@@ -736,10 +736,13 @@ def cmd_frames(ep, a):
             run(["ffmpeg", "-v", "error", "-ss", f"{t:.2f}", "-i", f, "-frames:v", "1", "-vf", "scale=480:-1", "-y", out])
             tiles.append((out, f"{starts.get(n, '')} {n} +{t:.1f}s"))
     cols = 4; ims = [Image.open(t[0]) for t in tiles]; w, h = ims[0].size
+    h += 20  # 時刻を映像の外に置き、左上の話題名を隠さない
     rows = math.ceil(len(ims) / cols); sheet = Image.new("RGB", (w * cols, h * rows), "white"); dr = ImageDraw.Draw(sheet)
     for i, (im, (_, label)) in enumerate(zip(ims, tiles)):
         x, y = (i % cols) * w, (i // cols) * h
-        sheet.paste(im, (x, y)); dr.rectangle([x, y, x + 8 + 7 * len(label), y + 16], fill="black"); dr.text((x + 4, y + 2), label, fill="yellow")
+        sheet.paste(im, (x, y + 20))
+        dr.rectangle([x, y, x + w - 1, y + 19], fill="black")
+        dr.text((x + 4, y + 3), label, fill="yellow")
     out = ep.work / "frames.png"; sheet.save(out); shutil.rmtree(tmp)
     print(f"{len(tiles)} フレーム → {out}(左上の黄色が完成動画での開始位置と区切り名。--all で本編カットの最後のフレームも)")
 
@@ -1952,14 +1955,23 @@ def sub_lines(text, width=28):
             cut = min((m.end() for m in re.finditer("、", sent[:width * 2])), key=lambda i: abs(i - len(sent) / 2), default=width * 2)
             out.append(sent[:cut]); sent = sent[cut:]
         out.append(sent)
-    def wrap(x):
+    lines = []
+    for x in map(str.strip, out):
+        if not x:
+            continue
         if len(x) <= width:
-            return x
-        cut = min((m.end() for m in re.finditer("[、。]", x[:-1])), key=lambda i: abs(i - len(x) / 2), default=len(x) // 2)
-        if width < 28 and max(cut, len(x) - cut) > width:
-            cut = len(x) // 2
-        return x[:cut] + "\\N" + x[cut:]
-    return [wrap(x.strip()) for x in out if x.strip()]
+            lines.append(x)
+            continue
+        choices = range(len(x) - width, width + 1)
+        valid = [i for i in choices if x[i] not in "、。！？）」』】" and x[i-1] not in "（「『【"]
+        if not valid:
+            # 2行が満杯で句読点を追い込めないときは、前の行の末尾に含めて字幕を分ける
+            cut = width + 1 if x[width] in "、。！？）」』】" else width - 1
+            lines.extend(sub_lines(x[:cut], width) + sub_lines(x[cut:], width))
+            continue
+        cut = min(valid, key=lambda i: (x[i-1] not in "、。", abs(i - len(x) / 2)))
+        lines.append(x[:cut] + "\\N" + x[cut:])
+    return lines
 
 
 def media_hash(ep, rel):
@@ -2120,6 +2132,9 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     lead, nd, d = slide_timing(ep, name, narr, first, last)
     key = sha("slide2", ep.sub_x, Path(str(frame) + ".key").read_text(encoding="utf-8") if frame else ("full", ep.cfg["full_subs"], ep.full_ass_head), vkey, text,
               hashlib.sha256(wav.read_bytes()).hexdigest() if has else "", ep.ass_head, ep.paper, ep.fps, first, last, round(d, 3))
+    lines = sub_lines(text, ep.line_width) if not ep.full or ep.cfg["full_subs"] else []
+    if lines:
+        key = sha(key, lines)
     specs = {k: topic[k] for k, active in (("in", first), ("out", last)) if active and k in topic}
     if specs:
         key = sha(key, specs)
@@ -2127,7 +2142,7 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     out = seg / f"{sn}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
-    ass, lines = (ep.full_ass_head if ep.full else ep.ass_head), (sub_lines(text, ep.line_width) if not ep.full or ep.cfg["full_subs"] else [])
+    ass = ep.full_ass_head if ep.full else ep.ass_head
     total_chars = sum(len(x) for x in lines) or 1
     at = lead
     for x in lines:  # 字幕の表示時間は文字数で按分する
@@ -2631,10 +2646,11 @@ def cmd_video(ep, a):
         nd = dur_of(wav) if has_narr else 5.0
         out = seg / f"c_{name}.mkv"
         csubs = bool(ep.cfg["card_subs"]) and has_narr
+        lines = sub_lines(narr[name], ep.line_width) if csubs else []
         foot_css = wipe_foot_css(ep, name, csubs)
         key = sha("card", libkey, used, h, tail, ep.fps, name == last_card, ep.full, ep.card_overlay, hashlib.sha256(wav.read_bytes()).hexdigest() if has_narr else nd,
                   img.stat().st_mtime if name == "ending" else 0, ep.paper, "thumb2" if name == "opening" else "",
-                  (ep.card_ass_head, narr.get(name)) if csubs else "", foot_css)
+                  (ep.card_ass_head, narr.get(name), lines) if csubs else "", foot_css)
         if a.force or not fresh(out, key):
             pg_ = page()
             pg_.goto((ep.lib / "cards.html").as_uri() + "#" + h + f"&nd={nd:.2f}"); pg_.reload()
@@ -2659,7 +2675,7 @@ def cmd_video(ep, a):
             if csubs:
                 # ナレーションの字幕: カードを 88% に縮めて上に寄せ、下にできた帯に出す(カードの文字と重ならない)
                 # layout: full か card_subs_overlay では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
-                lines = sub_lines(narr[name], ep.line_width); total_chars = sum(len(x) for x in lines) or 1
+                total_chars = sum(len(x) for x in lines) or 1
                 ass, at = (ep.full_ass_head if ep.card_overlay else ep.card_ass_head), 0.5
                 for x in lines:
                     span = nd * len(x) / total_chars

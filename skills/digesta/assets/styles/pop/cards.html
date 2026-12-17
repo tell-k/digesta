@@ -87,7 +87,7 @@
       <span class="abs ribbon pop" style="background:#2b2622;left:1300px;top:150px;font-size:50px;--d:.5s;--r:-4deg">${EP.badge}</span>
       <div class="abs k up" style="left:128px;top:300px;font-size:44px;--d:.8s">${[EP.series, EP.date].filter(Boolean).join(" / ")}</div>` +
       CH.map((c, i) => `
-      <div class="abs tile pop" data-box="white,${c.color}" data-sw="5" data-r="26" style="width:${w}px;left:${x0 + i * (w + gap)}px;top:${520 + (i % 2) * 20}px;--d:${s1(ND * (0.18 + 0.125 * i))};--r:${[-2, 1.5, -1, 2][i % 4]}deg">
+      <div class="abs tile pop" data-box="white,${c.color}" data-sw="5" data-r="26" style="width:${w}px;left:${x0 + i * (w + gap)}px;top:${456 + (i % 2) * 20}px;--d:${s1(ND * (0.18 + 0.125 * i))};--r:${[-2, 1.5, -1, 2][i % 4]}deg">
         <span class="num" style="background:${PAL[c.color].hex}">${c.n}</span>
         <div>${charImg(c, "", "width:190px;height:190px")}</div>
         ${c.who ? `<span class="who" style="background:${PAL[c.color].hex}">${c.who}</span>` : ""}

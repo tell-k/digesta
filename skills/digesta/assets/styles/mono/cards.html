@@ -106,7 +106,7 @@
       <span class="abs dg pop" style="left:1330px;top:150px;--d:.5s;--r:-4deg">${EP.badge}</span>
       <div class="abs k up" style="left:258px;top:318px;font-size:46px;--d:.8s">${[EP.series, EP.date].filter(Boolean).join(" / ")}</div>` +
       CH.map((c, i) => `
-      <div class="abs tile pop" data-box="#fffaf3,${c.color}" data-sw="5" data-r="30" style="width:${w}px;left:${x0 + i * (w + gap)}px;top:${560 + (i % 2) * 24}px;--d:${s1(ND * (0.18 + 0.125 * i))};--r:${[-2, 1.5, -1, 2][i % 4]}deg">
+      <div class="abs tile pop" data-box="#fffaf3,${c.color}" data-sw="5" data-r="30" style="width:${w}px;left:${x0 + i * (w + gap)}px;top:${480 + (i % 2) * 24}px;--d:${s1(ND * (0.18 + 0.125 * i))};--r:${[-2, 1.5, -1, 2][i % 4]}deg">
         <span class="n" style="color:${PAL[c.color].hex}">${c.n}</span>
         <div>${face(c, 150)}</div>
         ${who(c)}
