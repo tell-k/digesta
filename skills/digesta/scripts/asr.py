@@ -1,12 +1,13 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11,<3.13"
-# dependencies = ["faster-whisper>=1.1", "pyyaml>=6", "numpy", "pykakasi>=2.3"]
+# dependencies = ["faster-whisper>=1.1", "pyyaml>=6", "numpy", "pillow>=10", "pykakasi>=2.3"]
 # ///
 """文字起こし(ローカルの faster-whisper)。カット点の特定と、作った音声の検証に使う。
 
 usage: uv run asr.py <command> <会議のディレクトリ> [引数]
 
+  moments <dir> [--top 20] [--visual] 音・字幕と任意の映像解析で見どころを探し、work/moments.yaml と moments.jpg に保存する
   full <dir> [--force]                全編を文字起こしして digest/work/transcript_asr.md に保存する(文字起こしがない録画用。遅い)
                                       途中で止めても、もう一度実行すれば続きから起こす。最初からやり直すなら --force
 
@@ -362,6 +363,150 @@ def kana_morae(text, prev="a"):
     return out
 
 
+# (場面の区切りを示す語, 音量・発話外・語・映像の重み)
+MOMENTS = {
+    "meeting": ("決定|以上で|ありがとう|次回|TODO", (0.30, 0.10, 0.50, 0.10)),
+    "conference": ("ありがとう|以上で|デモ|ご清聴|質問", (0.35, 0.15, 0.35, 0.15)),
+    "council": ("質問|答弁|採決|可決|否決|決定", (0.20, 0.10, 0.60, 0.10)),
+    "wedding": ("乾杯|おめでとう|ありがとう|入場|退場|誓い", (0.40, 0.25, 0.20, 0.15)),
+    "event": ("乾杯|おめでとう|ありがとう|開幕|優勝|以上で", (0.35, 0.20, 0.15, 0.30)),
+}
+
+
+def audio_peaks(video):
+    import numpy as np
+    from faster_whisper.vad import get_speech_timestamps
+
+    log = subprocess.run(["ffmpeg", "-nostats", "-hide_banner", "-i", str(video), "-vn", "-af", "ebur128",
+                          "-f", "null", "-"], capture_output=True, text=True, errors="replace", check=True).stderr
+    rows = re.findall(r"t:\s*([\d.e+-]+).*?\bM:\s*(-?[\d.]+)", log)
+    if not rows:
+        return
+    levels = np.array([float(v) for _, v in rows])
+    samples = audio(video)
+    # 長時間の録画でも VAD の中間配列を1分ぶんに抑える
+    speech = np.zeros(len(rows), dtype=bool)
+    for start in range(0, len(samples), 60 * 16000):
+        for span in get_speech_timestamps(samples[start:start + 60 * 16000]):
+            a = (start + span["start"]) // 1600
+            b = (start + span["end"] + 1599) // 1600
+            speech[a:b] = True
+    for i, (stamp, _) in enumerate(rows):
+        if levels[i] < -50 or levels[i] < levels[max(0, i-5):i+6].max():
+            continue
+        delta = levels[i] - np.median(levels[max(0, i-300):i+301])
+        if delta >= 6:
+            kind = ["loud"] if speech[i] else ["loud", "nospeech"]
+            yield round(float(stamp), 1), kind, min(float(delta) / 18, 1.0)
+
+
+def visual_peaks(video):
+    vf = "fps=2,scale=320:-1,select='gte(scene,0)',metadata=print:file=-"
+    log = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(video), "-an", "-vf", vf, "-f", "null", "-"], text=True)
+    previous = 0
+    for stamp, value in re.findall(r"pts_time:([\d.e+-]+)\s+lavfi.scene_score=([\d.e+-]+)", log):
+        score = float(value)
+        if score >= 0.30:
+            yield float(stamp), ["cut"], score
+        elif min(previous, score) >= 0.025:
+            yield float(stamp), ["motion"], min(1, score * 5)
+        previous = score
+
+
+def moment_rows(events, caps, duration, weights):
+    loud, quiet, words, visual = weights
+
+    def score(kinds, level):
+        return round(loud * level + quiet * ("nospeech" in kinds) + words * ("words" in kinds)
+                     + visual * ("cut" in kinds or "motion" in kinds), 3)
+
+    groups = []
+    for t, kinds, strength in sorted(events):
+        if not 0 <= t < duration:
+            continue
+        level = strength if "loud" in kinds else 0
+        rank = (score(kinds, level), strength)
+        if groups and t - groups[-1]["t"] <= 10:
+            group = groups[-1]
+            group["kind"].update(kinds)
+            group["level"] = max(group["level"], level)
+            if rank > group["rank"]:
+                group.update(t=t, rank=rank)
+        else:
+            groups.append(dict(t=t, kind=set(kinds), level=level, rank=rank))
+    for group in groups:
+        t, kinds = group["t"], group["kind"]
+        row = dict(t=t, span=[max(0, t-5), min(duration, t+5)], kind=sorted(kinds), score=score(kinds, group["level"]))
+        text = " ".join(text for a, b, _, text in caps if a <= t+5 and b >= t-5)
+        if text:
+            row["text"] = text
+        yield row
+
+
+def moment_sheet(video, path, top, duration):
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    import digest
+
+    sheet = Image.new("RGB", (960, 180 * max(1, len(top))), "black")
+    draw = ImageDraw.Draw(sheet)
+    if not top:
+        draw.text((12, 12), "No moments", fill="white")
+    for i, row in enumerate(top):
+        for j, t in enumerate((row["span"][0], row["t"], row["span"][1])):
+            t = min(t, max(0, duration - 0.1))
+            vf = "scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2"
+            # 低fpsの末尾では指定時刻以降にフレームがないことがある
+            for t in (t, max(0, t - 1)):
+                data = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(video),
+                                                "-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-c:v", "png", "-"])
+                if data:
+                    break
+            x, y = j * 320, i * 180
+            if data:
+                sheet.paste(Image.open(BytesIO(data)), (x, y))
+            draw.rectangle((x, y, x+100, y+18), fill="black")
+            draw.text((x+4, y+2), digest.ts(t), fill="yellow")
+    sheet.save(path, quality=90)
+
+
+def moments(root, args):
+    import argparse
+    import digest
+    parser = argparse.ArgumentParser(prog="asr.py moments <会議>")
+    parser.add_argument("--top", type=int, default=20)
+    parser.add_argument("--visual", action="store_true")
+    opts = parser.parse_args(args)
+    if not 1 <= opts.top <= 363:
+        parser.error("--top は1〜363(JPEG の高さ上限まで)")
+    ep = digest.Ep(root)
+    ep.work.mkdir(parents=True, exist_ok=True)
+    video = ep.video
+    duration = digest.dur_of(video)
+    pattern, weights = MOMENTS[ep.cfg["genre"]]
+    caps = captions(root) or []
+    transcript = ep.work / "transcript_asr.md"
+    if not caps and transcript.exists():
+        for h, m, s, text in re.findall(r"^\[(\d+):(\d+):(\d+)\] (.+)$", transcript.read_text(encoding="utf-8"), re.M):
+            t = int(h)*3600 + int(m)*60 + int(s)
+            caps.append((t, t, "", text))
+    events = [(a, ["words"], 1) for a, _, _, text in caps
+              if re.search(pattern + r"|[（(【\[]\s*(拍手|笑い?|音楽|歓声|applause|laughter|music)", text, re.I)]
+    streams = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+                                       "-of", "csv=p=0", str(video)], text=True).splitlines()
+    if "video" not in streams:
+        sys.exit("moments には映像のある録画が必要")
+    if "audio" in streams:
+        events.extend(audio_peaks(video))
+    if opts.visual:
+        events.extend(visual_peaks(video))
+    rows = list(moment_rows(events, caps, duration, weights))
+    ranked = sorted(rows, key=lambda r: -r["score"])
+    moment_sheet(video, ep.work / "moments.jpg", ranked[:opts.top], duration)
+    (ep.work / "moments.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    print(f"{len(rows)} 件", " ".join(digest.ts(row["t"]) for row in ranked[:10]))
+
+
 def main():
     for f in (sys.stdout, sys.stderr):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
         f.reconfigure(encoding="utf-8", errors="replace")
@@ -371,7 +516,9 @@ def main():
     work = root / "digest/work"
     global ASR_CACHE
     ASR_CACHE = work / "asr_cache"
-    if cmd == "full":
+    if cmd == "moments":
+        moments(root, args)
+    elif cmd == "full":
         # 途中で止めても、もう一度実行すれば続きから起こす(1 文ずつ書き出しているので、最後の文の頭からやり直す)。
         # 最初からやり直すなら --force。終わったら transcript_asr.done を置く
         dst, done = work / "transcript_asr.md", work / "transcript_asr.done"
