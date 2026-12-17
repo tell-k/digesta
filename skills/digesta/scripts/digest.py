@@ -1639,9 +1639,14 @@ def check_effects(ep, topic):
             raise ValueError("speed を指定した clip には字幕を書けない")
         if fx.get("kenburns") not in (None, "in", "out"):
             raise ValueError("kenburns は in / out")
-        grade = str(fx.get("grade", ""))
+        for option in ("smooth", "letterbox", "vignette"):
+            if option in fx and not isinstance(fx[option], bool):
+                raise ValueError(f"{option} は true / false")
+        grade = fx.get("grade", "")
+        if not isinstance(grade, str):
+            raise ValueError("grade は文字列")
         if grade.startswith("lut:"):
-            if not lut_path(ep, grade).is_file():
+            if not lut_path(ep, grade).is_file() or not re.fullmatch(r"\.\w+", lut_path(ep, grade).suffix):
                 raise ValueError(f"LUT がない: {grade}")
         elif grade not in ("", "warm", "cool", "film", "mono"):
             raise ValueError(f"知らない grade: {grade}")
@@ -1674,8 +1679,6 @@ def video_fx(ep, fx, duration):
             path = lut_path(ep, grade)
             # フィルタ式にはユーザーのパスを埋め込まない
             local = ep.work / ("lut_" + sha(path.read_bytes()) + path.suffix)
-            if not re.fullmatch(r"\.\w+", path.suffix):
-                raise ValueError("LUT の拡張子が不正")
             if not local.exists():
                 shutil.copy(path, local)
             filters.append(f"lut3d={local.name}")
@@ -1701,9 +1704,11 @@ def edges(ep, layer, specs, duration):
         size = "1920x1080" if ep.full else "1344x756"
         inputs = "[paper][content]" if side == "in" else "[content][paper]"
         offset = 0 if side == "in" else duration - d
-        norm = f"fps={ep.fps},format=gbrp,setsar=1,setpts=PTS-STARTPTS,fps={ep.fps},settb=1/{ep.fps}"
+        norm = f"format=gbrp,setsar=1,setpts=PTS-STARTPTS,fps={ep.fps},settb=1/{ep.fps}"
         layer += (f",{norm}[content];color=c={color}:s={size}:r={ep.fps}:d={d},{norm}[paper];"
                   f"{inputs}xfade=transition={xfade(name)}:duration={d}:offset={offset}")
+    if specs:
+        layer += f",tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration}"
     return layer
 
 
@@ -1805,7 +1810,8 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
             vf.extend([f"tpad=stop_mode=clone:stop_duration={d}", f"trim=duration={d}"])
         vf.extend(video_fx(ep, fx, d))
         if join is None:
-            vf.extend(["fade=t=in:st=0:d=0.25:color=white", f"fade=t=out:st={d - 0.25:.3f}:d=0.25:color=white"])
+            fade = min(d / 2, 0.25)
+            vf.extend([f"fade=t=in:st=0:d={fade}:color=white", f"fade=t=out:st={d - fade:.3f}:d={fade}:color=white"])
             af += f",afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1"
         if overlap:
             vf.extend(["format=gbrp", "setpts=PTS-STARTPTS", f"fps={ep.fps}", f"settb=1/{ep.fps}"])
