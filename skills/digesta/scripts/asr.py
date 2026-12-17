@@ -292,7 +292,7 @@ def cut_edges(work, starts, cuts):
 
     def db(t):  # t の前後 15 ミリ秒の音量(dBFS)
         seg = x[max(0, int((t - 0.015) * sr)):max(1, int((t + 0.015) * sr))]
-        return 20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9)
+        return 20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9) if seg.size else -180
 
     from digest import timeline
     total, bad = 0, []
@@ -499,6 +499,9 @@ def main():
             return
         if not tl.exists():
             sys.exit("--asr は完成動画を聞くので、先に動画を作る(digest/work/timeline.txt がない)")
+        if not clips:
+            print("音声を検査する clip がない")
+            return
         E = 4.0  # 境目の前後に起こす秒数
         if "--reuse" in sys.argv and (work / "digest_asr.txt").exists():  # 聞き取りをやり直さず、保存済みの結果で照合だけする
             heard = [(float(m.group(1)), float(m.group(2)), m.group(3)) for m in re.finditer(r"^\s*([\d.]+)-\s*([\d.]+) (.*)$", (work / "digest_asr.txt").read_text(encoding="utf-8"), re.M)]
