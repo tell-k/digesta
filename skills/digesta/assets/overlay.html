@@ -27,7 +27,8 @@ box.textContent = box.className === "lower" ? q.get("name") :
 if (q.get("role")) box.appendChild(document.createElement("small")).textContent = q.get("role");
 window.PREPARE = async () => {
   await document.fonts.ready;
-  while ((box.scrollHeight > 490 || box.scrollWidth > 1184) && parseFloat(getComputedStyle(box).fontSize) > 24)
+  const maxHeight = innerHeight - parseFloat(getComputedStyle(box).bottom) - 36;
+  while ((box.scrollHeight > maxHeight || box.scrollWidth > 1184) && parseFloat(getComputedStyle(box).fontSize) > 24)
     box.style.fontSize = parseFloat(getComputedStyle(box).fontSize) - 2 + "px";
 };
 </script>
