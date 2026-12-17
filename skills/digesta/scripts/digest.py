@@ -504,9 +504,12 @@ def sync_lib(ep, with_episode=True):
         shutil.copy(SKILL / "assets/slide.html", ep.lib / "slide.html")
     if not (ep.style_dir / "overlay.html").exists():
         shutil.copy(SKILL / "assets/overlay.html", ep.lib / "overlay.html")
-    diagram = SKILL / "assets/diagram.js"  # 図解のスライド(cycle / hub / layers / matrix)。どのスタイルの slide.html も使う
-    if not (ep.lib / "diagram.js").exists() or (ep.lib / "diagram.js").read_bytes() != diagram.read_bytes():
-        shutil.copy(diagram, ep.lib / "diagram.js")
+    diagram = (SKILL / "assets/diagram.js").read_bytes()
+    if ep.portrait:
+        # 縦型だけ図解のはみ出し検査を画面に合わせ、横型の描画キャッシュを維持する
+        diagram = diagram.replace(b"r.bottom > 756 || r.right > 1344", b"r.bottom > innerHeight || r.right > innerWidth")
+    if not (ep.lib / "diagram.js").exists() or (ep.lib / "diagram.js").read_bytes() != diagram:
+        (ep.lib / "diagram.js").write_bytes(diagram)
     css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n' for fn, (_, fam, w, *_) in ep.fonts.items())
     (ep.lib / "fonts.css").write_text(css, encoding="utf-8")
     # 会議ごとの追加イラスト: icons.<style>.js があればそれを、なければ icons.js を lib/icons.js として使う
@@ -516,7 +519,7 @@ def sync_lib(ep, with_episode=True):
     src_icons = icon_source(ep)
     if not (ep.lib / "icons.js").exists() or (ep.lib / "icons.js").read_bytes() != src_icons.read_bytes():
         shutil.copy(src_icons, ep.lib / "icons.js")
-    parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode(), diagram.read_bytes()]
+    parts = [f.read_bytes() for f in sorted(ep.style_dir.iterdir()) if f.name not in ("style.yaml", "grareco-base.html")] + [src_icons.read_bytes(), css.encode(), diagram]
     if ep.portrait:
         cards = SKILL / "assets/cards-portrait.html"
         shutil.copy(cards, ep.lib / "cards.html")
@@ -2651,6 +2654,8 @@ def cmd_video(ep, a):
             audio = ["-i", wav] if has_narr else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
             af = "[1:a]aresample=48000,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB,adelay=500:all=1,apad[a]" if has_narr else "[1:a]anull[a]"
             sub = ""
+            if not csubs:
+                (seg / f"c_{name}.ass").unlink(missing_ok=True)
             if csubs:
                 # ナレーションの字幕: カードを 88% に縮めて上に寄せ、下にできた帯に出す(カードの文字と重ならない)
                 # layout: full か card_subs_overlay では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
@@ -2761,8 +2766,8 @@ def cmd_video(ep, a):
     shutil.copy(tmp, ep.movie)
     write_captions(ep.movie, cues)  # 焼き込んだ字幕と同じ文と時刻
     if "c_opening" not in order:
-        run(["ffmpeg", "-v", "error", "-ss", "1", "-i", tmp, "-frames:v", "1", "-y", ep.work / "thumb.png"])
-    if (ep.work / "thumb.png").exists():
+        run(["ffmpeg", "-v", "error", "-ss", "1", "-i", tmp, "-frames:v", "1", "-y", ep.thumb])
+    elif (ep.work / "thumb.png").exists():
         shutil.copy(ep.work / "thumb.png", ep.thumb)  # Slack などに動画と一緒に添える用
     (ep.work / "timeline.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
