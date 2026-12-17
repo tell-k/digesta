@@ -403,3 +403,17 @@ uv run "$SK/scripts/asr.py" check-video <会議>       # クリップの切れ�
 | 枠とカードをなくして全画面にしたい(紹介動画など) | `digesta.md` の `layout: full`(2c)→ html スライドを 1920x1080 で書き直す → `plan` → `video` |
 | 図解の「警告: … の図解」が出た | `cuts.yaml` の図解の文を短くするか要素を減らす → `video`(その 1 枚だけ撮り直す)→ `frames` で見る |
 | 全部作り直したい | `video --force` |
+
+## 切り抜きの上に文字や HTML を重ねる
+
+cuts.yaml の話題に書く。at と end は元録画の秒、d は表示秒。話題の終端で切れ、途中の clip のつなぎはまたげる。字幕は残し、SRT / VTT には字幕だけを出す。
+
+```yaml
+title: 乾杯
+clips: [{start: 60, end: 72}]
+lower_third: [{at: 60, name: 山田太郎, role: 新郎友人}]  # 既定4秒
+telop: [{at: 65, text: 最高の仲間, style: impact}]  # 既定2.5秒
+overlays: [{at: 68, html: mg/count.html, d: 3}]
+```
+
+初めて映る人の名前は冒頭に一度だけ左下へ。決定・結論、数字、笑いや拍手の直前の一言から1話題1〜2個に絞る。impact は16字、keyword は8字が目安。quote は発言どおりに抜き出す。特に議会では言い換えが必要なら字幕だけにする。独自 HTML は透明な1344×756、動きは HTML の時計と同じ。スタイルの overlay.html で共通の雛形を差し替えられる。frames で表示中のコマを見る。

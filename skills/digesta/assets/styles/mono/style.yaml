@@ -10,6 +10,7 @@ fonts:
   ZenMaruGothic-Black.ttf: [zenmarugothic, Zen Maru Gothic, 900]
   MochiyPopOne-Regular.ttf: [mochiypopone, Mochiy Pop One, 400]
 subtitle_font: Zen Maru Gothic Bold
+accent: "#222222"
 paper: 0xffffff
 bgm_prompt: >-
   Create a 3-minute instrumental background track for a calm, minimal recap video of a team meeting.
