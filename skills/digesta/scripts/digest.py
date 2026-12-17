@@ -42,8 +42,9 @@ VIDEO_EXT, AUDIO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".webm"), (".m4a", ".mp3
 STYLES = SKILL / "assets/styles"
 GENRES = {
     "meeting": {},
-    "conference": {"bgm_prompt": "Light modern instrumental with a steady pulse, unobtrusive under conference talks."},
-    "council": {"bgm_prompt": "Minimal quiet neutral instrumental, no dramatic changes or vocals.",
+    "ceremony": {"style": "business"},
+    "conference": {"style": "breeze", "bgm_prompt": "Light modern instrumental with a steady pulse, unobtrusive under conference talks."},
+    "council": {"style": "business", "bgm_prompt": "Minimal quiet neutral instrumental, no dramatic changes or vocals.",
                 "voice_style": "Read the proceedings in Japanese in a calm, neutral, factual tone."},
     "wedding": {"bgm_prompt": "Bright celebratory acoustic instrumental, warm piano and gentle strings, no vocals.",
                 "voice_style": "Warm and sincere Japanese narration, gentle pace with natural pauses."},

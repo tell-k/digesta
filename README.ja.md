@@ -224,7 +224,7 @@ GEMINI_API_KEY=ここにキー
 
 | キー | 値 | 既定 | 説明 |
 |---|---|---|---|
-| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic`、または `styles_path` にあるスタイル名 | `doodle` | 見た目のスタイル |
+| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic`、または `styles_path` にあるスタイル名 | `business` (council / ceremony), `breeze` (conference), `doodle` (その他) | 見た目のスタイル |
 | `styles_path` | フォルダのパス(`:` 区切りかリスト) | 空 | 同梱していないスタイルを探すフォルダ。下の「独自のスタイル」を参照 |
 | `image_model` | モデル ID | `gemini-3.1-flash-image` | pop のキャラクター画像の生成に使う |
 | `external_api` | `ask` / `allow` / `deny` | `ask` | Gemini にナレーション原稿などを送ってよいか。下の「外部送信」を参照 |
