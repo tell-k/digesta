@@ -10,6 +10,7 @@ An [Agent Skill](https://agentskills.io/) that turns a meeting or study-session 
   - PNG (`<name>_graphic_4k.png`, `_1920.png`)
 - **Digest video**: a few minutes of clips in the speakers' own voices, with subtitles, narrated title/recap cards, and background music
   - mp4 (`<name>_digest.mp4`, 1920x1080)
+  - Subtitles as SRT / VTT next to the mp4 (`<name>_digest.srt`, `.vtt`), with the same text and timing as the burned-in subtitles, for uploading to YouTube and the like
 
 > **Note:** digesta is built for Japanese meetings. The skill instructions, the generated minutes, subtitles, narration, and the script messages are in Japanese.
 
