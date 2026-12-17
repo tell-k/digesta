@@ -678,7 +678,10 @@ def main():
             for line in ass.read_text(encoding="utf-8").splitlines():
                 if not line.startswith("Dialogue:"):
                     continue
-                p = line.split(",", 9); a, b = off + sec(p[1]), off + sec(p[2])
+                p = line.split(",", 9)
+                if p[4] == "Topic":
+                    continue
+                a, b = off + sec(p[1]), off + sec(p[2])
                 text = re.sub(r"\{[^}]*\}", "", p[9]).replace("\\N", " ")
                 text = re.sub(r"^\s*[QA]\.\s*", "", text)
                 text = re.sub(r"[(（][^)）]*[)）]", "", text)  # 丸括弧の補足は字幕で足したものなので、音にはない
