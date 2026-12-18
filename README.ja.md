@@ -302,6 +302,7 @@ digesta/
     ├── SKILL.md                 エージェントが読む手順
     ├── scripts/
     │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan)
+    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / check / video)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)
     ├── references/
