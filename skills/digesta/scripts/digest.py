@@ -1175,6 +1175,8 @@ def cmd_narration(ep, a, quiet=False):
     only = set(a.only.split(",")) if getattr(a, "only", None) else None
     made = []
     for name, text in cards.items():
+        if name == "ending" and not ep.image("1920").exists():
+            continue  # グラレコがないと ending カードは入らないので、使わない音声を作らない(Gemini の呼び出しを 1 回減らす)
         dst, spoken = nd / f"{name}.wav", apply_yomi(text, yomi)
         key = narr_key(ep, spoken)
         if only and name not in only:
