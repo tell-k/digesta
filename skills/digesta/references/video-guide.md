@@ -131,7 +131,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 
 ## 6. 設定(声・BGM・出典)
 
-設定は冒頭の `---` で挟んだ欄に書く。プロジェクト共通(`<プロジェクト>/digesta.md`)を、会議ごと(`<会議>/digesta.md`)が上書きする。ここにないキー(`layout` `topic_title` `size` `full_cards` `card_subs` `wipe*` `output_dir` `file_names` `asr_prompt` など)も含め、全部のキーと既定値は `scripts/digest.py` の `DEFAULTS` のコメントにある。いま効いている値は `digest.py status` で見る。
+設定は冒頭の `---` で挟んだ欄に書く。プロジェクト共通(`<プロジェクト>/digesta.md`)を、会議ごと(`<会議>/digesta.md`)が上書きする。ここにないキー(`layout` `topic_title` `size` `full_cards` `card_subs` `wipe*` `output_dir` `file_names` `asr_prompt` など)も含め、全部のキーと既定値は `scripts/digestlib/common.py` の `DEFAULTS` のコメントにある。いま効いている値は `digest.py status` で見る。
 
 | キー | 値 | 説明 |
 |---|---|---|

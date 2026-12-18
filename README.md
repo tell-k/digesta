@@ -304,6 +304,7 @@ digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
     │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / check / video)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
     │   └── usage.py             Token usage report for a session (Claude Code only)
     ├── references/

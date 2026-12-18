@@ -119,17 +119,19 @@ def lower_priority():
 def gemini_allowed(root):
     """会議の設定が external_api: allow で、Gemini のキーがあるか(digest.py の設定の読み方をそのまま使う)"""
     sys.path.insert(0, str(Path(__file__).parent))
-    import digest
-    cfg = digest.Ep(root).cfg
-    return cfg["genre"] != "wedding" and cfg["external_api"] == "allow" and bool(digest.gemini_key_source()[0])
+    from digestlib.common import Ep
+    from digestlib.narration import gemini_key_source
+    cfg = Ep(root).cfg
+    return cfg["genre"] != "wedding" and cfg["external_api"] == "allow" and bool(gemini_key_source()[0])
 
 
 def gemini_transcribe(root, wavs):
     """{名前: wav} をまとめて 1 回の Gemini 呼び出しで聞き取り、{名前: 文} を返す(無料枠の回数を使わないよう 1 回にまとめる)"""
     import base64, urllib.error, urllib.request
 
-    import digest
-    ep = digest.Ep(root)
+    from digestlib.common import Ep
+    from digestlib.narration import gemini_key
+    ep = Ep(root)
     ep.need_external("Gemini によるナレーションの聞き取り")
     parts = [{"text": "次の各音声を、聞こえたとおりに日本語で書き起こしてください。言い直しや読み間違いも直さずに書きます。"
                       "結果は {\"名前\": \"書き起こし\"} の JSON だけを返します。"}]
@@ -137,7 +139,7 @@ def gemini_transcribe(root, wavs):
         parts += [{"text": f"名前: {name}"}, {"inline_data": {"mime_type": "audio/wav", "data": base64.b64encode(wav.read_bytes()).decode()}}]
     body = {"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{ep.cfg['gemini_asr_model']}:generateContent"
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"x-goog-api-key": digest.gemini_key(), "Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"x-goog-api-key": gemini_key(), "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
             res = json.load(r)
@@ -296,7 +298,7 @@ def cut_edges(work, starts, cuts):
         seg = x[max(0, int((t - 0.015) * sr)):max(1, int((t + 0.015) * sr))]
         return 20 * np.log10(np.sqrt(np.mean(seg ** 2)) + 1e-9) if seg.size else -180
 
-    from digest import timeline
+    from digestlib.edit import timeline
     total, bad = 0, []
     for c in cuts:
         for t, topic in enumerate(c.get("topics") or []):
@@ -447,7 +449,7 @@ def moment_rows(events, caps, duration, weights):
 def moment_sheet(video, path, top, duration):
     from io import BytesIO
     from PIL import Image, ImageDraw
-    import digest
+    from digestlib.common import ts
 
     sheet = Image.new("RGB", (960, 180 * max(1, len(top))), "black")
     draw = ImageDraw.Draw(sheet)
@@ -467,23 +469,23 @@ def moment_sheet(video, path, top, duration):
             if data:
                 sheet.paste(Image.open(BytesIO(data)), (x, y))
             draw.rectangle((x, y, x+100, y+18), fill="black")
-            draw.text((x+4, y+2), digest.ts(t), fill="yellow")
+            draw.text((x+4, y+2), ts(t), fill="yellow")
     sheet.save(path, quality=90)
 
 
 def moments(root, args):
     import argparse
-    import digest
+    from digestlib.common import Ep, dur_of, ts
     parser = argparse.ArgumentParser(prog="asr.py moments <会議>")
     parser.add_argument("--top", type=int, default=20)
     parser.add_argument("--visual", action="store_true")
     opts = parser.parse_args(args)
     if not 1 <= opts.top <= 363:
         parser.error("--top は1〜363(JPEG の高さ上限まで)")
-    ep = digest.Ep(root)
+    ep = Ep(root)
     ep.work.mkdir(parents=True, exist_ok=True)
     video = ep.video
-    duration = digest.dur_of(video)
+    duration = dur_of(video)
     pattern, weights = MOMENTS[ep.cfg["genre"]]
     caps = captions(root) or []
     transcript = ep.work / "transcript_asr.md"
@@ -505,7 +507,7 @@ def moments(root, args):
     ranked = sorted(rows, key=lambda r: -r["score"])
     moment_sheet(video, ep.work / "moments.jpg", ranked[:opts.top], duration)
     (ep.work / "moments.yaml").write_text(yaml.safe_dump(rows, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    print(f"{len(rows)} 件", " ".join(digest.ts(row["t"]) for row in ranked[:10]))
+    print(f"{len(rows)} 件", " ".join(ts(row["t"]) for row in ranked[:10]))
 
 
 def main():
@@ -632,7 +634,7 @@ def main():
         starts = {m.group(3): int(m.group(1)) * 60 + float(m.group(2))
                   for m in re.finditer(r"^\s*(\d+):(\d\d\.\d\d)\s+(\S+) \(([\d.]+)s\)", tl.read_text(encoding="utf-8") if tl.exists() else "", re.M)}
         # 欠けが起きるのはクリップの境目だけ。動画上のクリップの区間 [開始, 終了] を部品ごとに求める
-        from digest import timeline
+        from digestlib.edit import timeline
         clips, cuts = {}, yaml.safe_load((root / "digest/cuts.yaml").read_text(encoding="utf-8")) or []
         for c in cuts:
             for t, topic in enumerate(c.get("topics") or []):
