@@ -90,7 +90,7 @@ doodle の部品(`tag` `big` `xl` `note` `bub` `chip` `ar` `qa` `data-box`)に�
 
 doodle と同じ `data-box` 属性も使えるが、揺れない直線の枠に変換される。
 
-ピクトグラムの名前(`assets/styles/business/pict.js`): `calendar` `check` `bulb` `target` `chart` `trend` `people` `person` `clock` `flag` `warning` `question` `note` `rocket` `doc` `gear` `cloud` `server` `laptop` `phone` `mail` `chat` `search` `money` `home` `wrench` `shield` `arrow` `cycle` `thermo` `pin` `mic` `list` `numbered`。人物の絵は用意していない(人は名前の文字で表す)。
+ピクトグラムの名前(`assets/styles/business/pict.js`): `calendar` `check` `bulb` `target` `chart` `trend` `people` `person` `clock` `flag` `warning` `question` `note` `rocket` `doc` `gear` `cloud` `server` `laptop` `phone` `mail` `chat` `search` `money` `home` `wrench` `shield` `arrow` `cycle` `thermo` `pin` `mic` `list` `numbered`。doodle 系の名前のうち `docs` `checklist` `coin` `standing` `tablet` `map` も、同じ意味の絵の別名として使える(スタイルを切り替えても止まらないように)。人物の絵は用意していない(人は名前の文字で表す)。
 
 追加するときは `digest/icons.business.js` に、`Object.assign(ICONS, { 名前(p) { p.rect(...); p.path("M…"); } })` の形で書く。ペンのメソッドは `rect(x,y,w,h,r)` `circ(cx,cy,r)` `line(x1,y1,x2,y2,太さ)` `path(d,塗り,太さ)` `poly(点)` `dot(cx,cy,r)` `text(x,y,文字,サイズ)`。100x100 の枠に、太さ4前後の線で、塗りなしで描く。
 
