@@ -129,3 +129,10 @@ function mountArrows(root) {
     }
   });
 }
+
+// 別系統のスタイル(pict.js と doodle.js 系)の名前でも描けるようにする別名。スタイルを切り替えても同じ意味の絵が出る
+for (const [a, b] of [["doc", "docs"], ["list", "checklist"], ["numbered", "checklist"], ["money", "coin"], ["person", "standing"],
+  ["phone", "tablet"], ["pin", "map"], ["trend", "chart"]]) {
+  if (!ICONS[a] && ICONS[b]) ICONS[a] = ICONS[b];
+  if (!ICONS[b] && ICONS[a]) ICONS[b] = ICONS[a];
+}
