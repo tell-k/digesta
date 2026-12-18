@@ -22,7 +22,7 @@ Styles (switch with the `style` setting; the same content can be re-rendered in 
 - `mono`: yellow, black and gray only
 - `breeze`: business-like but brighter and more casual; pale blue-gray background, white rounded panels, yellow highlighter, rounded sans-serif, no characters
 - `civic`: clean, public-briefing look; white with a single deep blue and warm beige panels, Noto Sans JP, no characters. Colors and type are based on the Digital Agency Design System (DADS) of Japan (source: https://design.digital.go.jp/dads/, adapted by digesta; not made by the Digital Agency)
-- `cozy`: soft, diagram-like look; cream paper, thick black rounded outlines, extra-bold sans-serif, yellow / mint / light blue / navy panels, flat outlined pictograms, no characters. Colors and layout are inspired by the diagram slides in the note article "AIのSkillを作りながら、デザインという仕事を分解してみた。" by Tsubasa Tanaka
+- `cozy`: soft, diagram-like look; cream paper, thick black rounded outlines, extra-bold sans-serif, yellow / mint / light blue / navy panels, flat outlined pictograms and characters (SVG line art).
 
 The same fictional study session (`skills/digesta/assets/examples/study/`) as a graphic recording in each style (sources: `previews/<style>.html`; doodle: `examples/study/grareco.html`):
 

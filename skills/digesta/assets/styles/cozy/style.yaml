@@ -1,10 +1,8 @@
 # cozy: 生成りの紙に、太い黒の角丸の枠と極太のゴシックで組む、やわらかく親しみやすいスタイル。
 # 紺・黄・ミント・水色の面、見出しの横に縦棒で区切った補足、紺の丸い札、黒い線で縁取ったフラットなピクトグラムの右上に「ピッ」と光る 3 本線。
-# 色と組み方は、note の記事「AIのSkillを作りながら、デザインという仕事を分解してみた。」(Tsubasa Tanaka、https://note.com/guri283/n/na7b0ab53b695)の図解スライドを参考にした。
-# 図版や人物のイラストは写していない(人物は描かない)。値と部品は digesta で作ったもの
 #   書体: Noto Sans JP(SIL Open Font License 1.1)。google/fonts の可変フォントから、太さごとの静的なファイルを作って使う
 name: cozy
-description: 生成りの紙に太い黒の角丸の枠、極太のゴシック。紺・黄・ミント・水色の面と、黒い縁取りのフラットなピクトグラム。人物なし。社内勉強会や解説動画を、やわらかく親しみやすく見せたいとき
+description: 生成りの紙に太い黒の角丸の枠、極太のゴシック。紺・黄・ミント・水色の面と、黒い縁取りのフラットなピクトグラムと人物。社内勉強会や解説動画を、やわらかく親しみやすく見せたいとき
 fonts:
   NotoSansJP-Regular.ttf: [notosansjp, Noto Sans JP, 400, "NotoSansJP[wght].ttf"]
   NotoSansJP-Medium.ttf: [notosansjp, Noto Sans JP, 500, "NotoSansJP[wght].ttf"]

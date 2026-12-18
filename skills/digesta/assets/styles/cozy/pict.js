@@ -123,9 +123,54 @@ function icon(name, size, _seed, color, tint, spark) {
   return svg;
 }
 
+// 人物(胸から上)。黒い縁取りのフラットな線画で、2 人(mina: 肩までの髪、ミントの服 / taku: 短い髪、水色の服)× 3 つのしぐさ(point: 指さす、think: あごに手、cheer: 両手を上げる)。
+// viewBox は 0 0 200 220 で、下端は服の途中で切れる(画面や札の下端から上半身がのぞく置き方を想定)
+const SKIN = "#ffffff", HAIR = { mina: "#2b2522", taku: "#4a3426" }, SHIRT = { mina: PAL.teal.hex, taku: PAL.sky.hex };
+function person(who, pose, size) {
+  who = HAIR[who] ? who : "mina"; pose = ["point", "think", "cheer"].includes(pose) ? pose : "point";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 200 220"); svg.setAttribute("width", size * 200 / 220); svg.setAttribute("height", size);
+  svg.classList.add("person"); svg.style.overflow = "visible";
+  const p = new Pen(svg), W = 5, sh = SHIRT[who], hc = HAIR[who];
+  const arm = (d, hx, hy) => { p.path(d, sh, W); p.circ(hx, hy, 13, SKIN).setAttribute("stroke-width", W); };
+  // 後ろの髪(mina は肩まで)
+  if (who === "mina") p.path("M52 104 Q46 40 100 38 Q154 40 148 104 L150 140 Q132 150 124 132 L76 132 Q68 150 50 140 Z", hc, W);
+  // 上げた腕は体の後ろ
+  if (pose === "cheer") { arm("M56 182 L22 74 L44 66 L82 172 Z", 32, 62); arm("M144 182 L178 74 L156 66 L118 172 Z", 168, 62); }
+  // 体と首
+  p.path("M26 222 Q26 156 100 152 Q174 156 174 222 Z", sh, W);
+  p.path(who === "mina" ? "M80 156 Q100 176 120 156" : "M78 154 L100 176 L122 154", null, W);
+  p.rect(88, 126, 24, 30, 4, SKIN).setAttribute("stroke-width", W);
+  // 顔
+  p.mk("ellipse", { cx: 100, cy: 92, rx: 41, ry: 44, "stroke-width": W }, SKIN);
+  if (who !== "mina") { p.mk("ellipse", { cx: 58, cy: 98, rx: 7, ry: 10, "stroke-width": W }, SKIN); p.mk("ellipse", { cx: 142, cy: 98, rx: 7, ry: 10, "stroke-width": W }, SKIN); }
+  // 前髪
+  if (who === "mina") p.path("M58 92 Q56 48 100 46 Q146 48 142 92 Q122 84 110 64 Q96 86 58 92 Z", hc, W);
+  else { p.path("M58 88 Q54 44 100 42 Q148 44 142 88 Q136 70 120 68 Q112 58 100 66 Q86 56 76 70 Q62 70 58 88 Z", hc, W); p.path("M104 42 Q110 26 124 28", null, W); }
+  // 目と口(think は上を見る)
+  const ey = pose === "think" ? 92 : 98;
+  if (pose === "cheer") { p.path("M82 98 Q87 92 92 98", null, W); p.path("M108 98 Q113 92 118 98", null, W); p.path("M88 112 Q100 128 112 112 Z", "#ffffff", W); }
+  else { p.dot(87, ey, 4.5); p.dot(113, ey, 4.5); p.path(pose === "think" ? "M95 117 Q101 119 107 116" : "M88 112 Q100 122 112 112", null, W); }
+  p.mk("ellipse", { cx: 76, cy: 110, rx: 7, ry: 4, stroke: "none" }, "#f6b3a8").setAttribute("stroke", "none");
+  p.mk("ellipse", { cx: 124, cy: 110, rx: 7, ry: 4 }, "#f6b3a8").setAttribute("stroke", "none");
+  // 前に出す腕
+  if (pose === "point") { arm("M150 222 L152 176 Q160 150 178 128 L194 138 Q180 160 176 222 Z", 186, 128); p.path("M190 118 L202 98", null, 7); }
+  if (pose === "think") arm("M98 222 Q100 184 108 146 L128 146 Q124 184 126 222 Z", 118, 140);
+  // 「ピッ」の線
+  if (pose === "think") p.ticks(160, 40); else if (pose === "cheer") p.ticks(146, 30); else p.ticks(40, 46);
+  return svg;
+}
+
 // <i data-ico="名前" data-s="大きさ" data-c="塗りの色" data-bg="丸の色" data-spark="none"> を置き換える。
 // 3 本線は 56px 以上の絵に付く(data-spark="none" で消す、"on" で小さい絵にも付ける)。人物(face)は描かない
 function mountIcons(root) {
+  // <i data-person="mina:point" data-s="高さ"> を人物に置き換える
+  (root || document).querySelectorAll("i[data-person]").forEach((el) => {
+    const [who, pose] = el.dataset.person.split(":"), svg = person(who, pose, +el.dataset.s || 240);
+    svg.setAttribute("class", "person " + el.className);
+    if (el.getAttribute("style")) svg.setAttribute("style", svg.getAttribute("style") + ";" + el.getAttribute("style"));
+    el.replaceWith(svg);
+  });
   (root || document).querySelectorAll("i[data-ico]").forEach((el) => {
     if (el.dataset.ico === "face" || el.dataset.ico === "sloth") { el.remove(); return; }
     const pal = PAL[el.dataset.c], size = +el.dataset.s || 48;
