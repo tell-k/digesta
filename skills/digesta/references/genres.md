@@ -11,7 +11,7 @@ digesta.md の `genre` で選ぶ。`style` の既定は council / ceremony が b
 | wedding | 時系列で計3〜5分 | 笑い、涙、拍手、決めの一言 | impact を少し、fade / dip、warm、スロー | 動画だけ |
 | event | 盛り上がり順に計1〜2分 | 歓声と動きの大きい場面 | impact / keyword、zoomin / flash、速度の緩急 | 動画だけ |
 
-wedding / event では `asr.py moments` の一覧から選ぶ。conference は発言の文字起こしと moments を併用する。具体的な手順は video-guide.md の2章を参照。
+wedding / event では `asr.py moments` の一覧から選ぶ。conference は発言の文字起こしと moments を併用する。具体的な手順は video-guide.md「3. カットの選び方」。テロップ・つなぎ・効果の書き方は effects.md。
 
 ## ceremony
 

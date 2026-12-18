@@ -21,9 +21,9 @@ API キーのファイルや .env の中身は表示しない。元素材(録画
 渡すもの: 章立て(章番号、題名、話者、各章で必ず入れる内容)。会議なら、議事録の決定事項・TODO・結論の一覧。切り抜きの候補になりそうな時刻の目安(文字起こしの見出しから)。目安は議題の範囲でよい。精密に起こす区間はサブエージェントが発話単位で絞る。
 
 ```
-目的: <会議>/digest/cuts.yaml を書く。録画がない会議は、このサブエージェントを使わず親が slide で書く(references/video-guide.md「2b. 録画がないとき」)。
+目的: <会議>/digest/cuts.yaml を書く。録画がない会議は、このサブエージェントを使わず親が slide で書く(references/slides.md「1. 録画がない話題」)。
 手順:
-1. skill の references/video-guide.md「2. カットの選び方」と「字幕の書き方」を読む。
+1. skill の references/video-guide.md「3. カットの選び方」(字幕の書き方を含む)を読む。
 2. <会議>/digest/work/transcript_*.md を読み、章ごとに候補区間を決める。
 3. 使う発話を決める。会議フォルダに vtt / srt があるか、Teams の文字起こし docx を取り込んであれば(話者と時刻つき)、
    uv run <skill>/scripts/asr.py windows <会議> 0-<録画の秒数> で全編の発話を時刻つきで保存する(文字起こしはしない。数秒で終わる)。

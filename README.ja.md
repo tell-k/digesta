@@ -161,7 +161,7 @@ GEMINI_API_KEY=ここにキー
 録画がないとき:
 
 - 文字起こしやメモだけでも、3 つの成果物をすべて作れる
-- 動画は、本人の声の切り抜きの代わりに、話題ごとのスライドをナレーションと字幕で説明する形になる(`references/video-guide.md`「2b. 録画がないとき」)
+- 動画は、本人の声の切り抜きの代わりに、話題ごとのスライドをナレーションと字幕で説明する形になる(`references/slides.md`「1. 録画がない話題」)
 - Web サービスの紹介動画のように、枠とカードのない全画面のスライドだけで作るなら `layout: full`(「2c. 枠なしの全画面」)
 
 ## フォルダ構成
@@ -304,10 +304,14 @@ digesta/
     ├── references/
     │   ├── rules.md             共通ルール
     │   ├── agents.md            サブエージェントに任せる工程
+    │   ├── genres.md            ジャンル(会議以外の素材)ごとの編集
     │   ├── minutes-guide.md     議事録の作り方
     │   ├── grareco-guide.md     グラレコ画像の作り方(doodle)
     │   ├── styles.md            スタイルの選び方・切り替え方・追加の仕方、business のグラレコの書き方
-    │   └── video-guide.md       ダイジェスト動画の作り方
+    │   ├── video-guide.md       ダイジェスト動画の作り方
+    │   ├── slides.md            録画がない話題のスライドと図解、全画面(layout: full)
+    │   ├── effects.md           テロップ・ロワーサード、つなぎと効果、ワイプ
+    │   └── audio-internals.md   音声の時刻と配布先での聞こえ方
     └── assets/
         ├── styles/
         │   ├── doodle/          手描き風スタイル(イラスト部品、カード、動画の枠、グラレコ雛形)

@@ -163,7 +163,7 @@ Put the following in the folder for one meeting:
 Without a video recording:
 
 - All three deliverables can be made from a transcript or notes alone
-- The digest video uses a slide per topic with narration and subtitles instead of clips of the speakers (`references/video-guide.md`, "2b. 録画がないとき")
+- The digest video uses a slide per topic with narration and subtitles instead of clips of the speakers (`references/slides.md`, "1. 録画がない話題")
 - For a video made only of full-screen slides, with no frame and no cards (a product intro, for example), set `layout: full` ("2c. 枠なしの全画面")
 
 ## Folder layout
@@ -306,10 +306,14 @@ digesta/
     ├── references/
     │   ├── rules.md             Common rules
     │   ├── agents.md            Work delegated to subagents
+    │   ├── genres.md            Editing by genre (sources other than meetings)
     │   ├── minutes-guide.md     How to write minutes
     │   ├── grareco-guide.md     How to make the graphic recording (doodle)
     │   ├── styles.md            Choosing, switching and adding styles; business-style graphic recordings
-    │   └── video-guide.md       How to make the digest video
+    │   ├── video-guide.md       How to make the digest video
+    │   ├── slides.md            Slides and diagrams for topics without a recording; full-screen layout
+    │   ├── effects.md           Telops and lower thirds, transitions and effects, the wipe
+    │   └── audio-internals.md   Audio timestamps and playback on sharing services
     └── assets/
         ├── styles/
         │   ├── doodle/          Hand-drawn style (illustrations, cards, video frame, graphic-recording template)
