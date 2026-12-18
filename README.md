@@ -22,6 +22,7 @@ Styles (switch with the `style` setting; the same content can be re-rendered in 
 - `mono`: yellow, black and gray only
 - `breeze`: business-like but brighter and more casual; pale blue-gray background, white rounded panels, yellow highlighter, rounded sans-serif, no characters
 - `civic`: clean, public-briefing look; white with a single deep blue and warm beige panels, Noto Sans JP, no characters. Colors and type are based on the Digital Agency Design System (DADS) of Japan (source: https://design.digital.go.jp/dads/, adapted by digesta; not made by the Digital Agency)
+- `cozy`: soft, diagram-like look; cream paper, thick black rounded outlines, extra-bold sans-serif, yellow / mint / light blue / navy panels, flat outlined pictograms, no characters. Colors and layout are inspired by the diagram slides in the note article "AIのSkillを作りながら、デザインという仕事を分解してみた。" by Tsubasa Tanaka
 
 The same fictional study session (`skills/digesta/assets/examples/study/`) as a graphic recording in each style (sources: `previews/<style>.html`; doodle: `examples/study/grareco.html`):
 
@@ -32,6 +33,8 @@ The same fictional study session (`skills/digesta/assets/examples/study/`) as a 
 | ![pop](previews/pop.png) | ![mono](previews/mono.png) |
 | **breeze** (a fictional product meeting, `previews/breeze.html`) | **civic** (the same meeting, `previews/civic.html`) |
 | ![breeze](previews/breeze.png) | ![civic](previews/civic.png) |
+| **cozy** (the same meeting, `previews/cozy.html`) | |
+| ![cozy](previews/cozy.png) | |
 
 Rebuilding:
 
@@ -226,7 +229,7 @@ Each file starts with a settings block between `---` lines. Meeting settings ove
 
 | Key | Values | Default | Description |
 |---|---|---|---|
-| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic`, or a style found in `styles_path` | `business` (council / ceremony), `breeze` (conference), `doodle` (other genres) | Visual style |
+| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic` / `cozy`, or a style found in `styles_path` | `business` (council / ceremony), `breeze` (conference), `doodle` (other genres) | Visual style |
 | `styles_path` | Folder paths (`:`-separated or a list) | empty | Extra folders to search for styles. See "Custom styles" below |
 | `image_model` | Model ID | `gemini-3.1-flash-image` | Used to generate `pop` characters |
 | `external_api` | `ask` / `allow` / `deny` | `ask` | Whether narration scripts etc. may be sent to Gemini. See "External services" |
@@ -321,7 +324,8 @@ digesta/
         │   ├── pop/             Colorful minutes style (characters generated with Gemini)
         │   ├── mono/            Yellow / black / gray style
         │   ├── breeze/          Bright business style (rounded panels, yellow highlighter)
-        │   └── civic/           Public-briefing style (DADS blue and beige, Noto Sans JP)
+        │   ├── civic/           Public-briefing style (DADS blue and beige, Noto Sans JP)
+        │   └── cozy/            Soft diagram-like style (cream paper, thick black outlines, yellow / mint / navy)
         ├── templates/           Templates (rules, minutes, the three video texts)
         ├── examples/            A fictional study session (study/)
         └── reference.docx       Style reference for docx minutes

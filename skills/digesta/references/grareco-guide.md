@@ -104,7 +104,7 @@ HTML を書き始める前に、議事録(`minutes.md`)から次を箇条書き�
 
 人物: `face` `sloth`
 
-business / breeze / civic(`pict.js`)の名前のうち `doc` `list` `numbered` `money` `person` `phone` `pin` `trend` も、同じ意味の絵の別名として使える。ほかの名前はスタイルの系統ごとに違うので、スタイルを切り替えたら `plan` で未登録の名前を確かめる。
+business / breeze / civic / cozy(`pict.js`)の名前のうち `doc` `list` `numbered` `money` `person` `phone` `pin` `trend` も、同じ意味の絵の別名として使える。ほかの名前はスタイルの系統ごとに違うので、スタイルを切り替えたら `plan` で未登録の名前を確かめる。
 
 `face` は引数で描き分ける: `data-a="髪の色,服の色,髪型"`(髪型は `long` / `bob` / `short`)。似顔絵にはせず、記号的な顔にとどめる。本人がアバターを使っているなら、それに寄せてよい(作例のナマケモノ)。議題だけで発表者がいない章は、顔の代わりに議題を表すイラストを置く。
 
