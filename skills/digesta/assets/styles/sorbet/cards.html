@@ -1,0 +1,239 @@
+<!doctype html>
+<!-- sorbet スタイルの動画カード。淡い桃色の紙(#fcf5f2)に、珊瑚・山吹・空色の 3 色と濃い灰の文字、Noto Sans JP。
+     組み方: 左上に 3 色の小さな丸、太字の題の下に細い罫線、色の角丸の札に白抜きの番号、薄い色の面に同じ色の細い枠。表紙と締めの隅に大きな淡い円。
+     #id=opening|chapter|recap|ending|outro|thumb &ch=章番号 &nd=ナレーション秒 &img=グラレコ画像の URL。
+     内容は episode.js(digest.py が episode.yaml から生成)から読む。アニメーションはフェードと短いスライドだけ。seek(ms) で時刻を指定して1フレームずつ撮る -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --paper:#fcf5f2; --ink:#2b2626; --sub:#5f5656; --gray:#8c8282; --line:#eaddd9; --coral:#ee6a7c; --yellow:#f3a73f; --blue:#4a9ccd;
+          --coral-t:#fde6e6; --yellow-t:#fdf0db; --blue-t:#e2f1f9; }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { width:1920px; height:1080px; overflow:hidden; color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:400; position:relative; background:var(--paper); letter-spacing:.03em; }
+  section { position:absolute; inset:0; display:none; overflow:hidden; } section.on { display:block; }
+  .abs { position:absolute; }
+  .in { animation:fadein .6s ease-out both; animation-delay:var(--d,0s); }
+  .up { animation:slideup .6s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d,0s); }
+  .grow { animation:grow .8s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d,0s); transform-origin:left center; }
+  .pop { animation:pop .7s cubic-bezier(.2,.8,.2,1.1) both; animation-delay:var(--d,0s); }
+  @keyframes fadein { from { opacity:0; } to { opacity:1; } }
+  @keyframes slideup { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:none; } }
+  @keyframes grow { from { transform:scaleX(0); } to { transform:none; } }
+  @keyframes pop { from { opacity:0; transform:scale(.85); } to { opacity:1; transform:none; } }
+  @keyframes kb { from { transform:scale(1.0); } to { transform:scale(1.04); } }
+  h1, h2, .ttl, .hl { word-break:auto-phrase; }
+  b { font-weight:700; }
+  mark { background:linear-gradient(transparent 62%, #fbd3d3 62%); color:inherit; font-weight:700; padding:0 2px; }
+  /* 左上の 3 色の丸 */
+  .dots { display:flex; gap:12px; } .dots i { width:16px; height:16px; border-radius:50%; }
+  .dots i:nth-child(1) { background:var(--coral); } .dots i:nth-child(2) { background:var(--yellow); } .dots i:nth-child(3) { background:var(--blue); }
+  /* 隅の淡い円 */
+  .blob { position:absolute; border-radius:50%; }
+  /* 題の下の細い罫線 */
+  .rule { height:2px; background:var(--line); }
+  .kick { font-size:30px; font-weight:700; color:var(--sub); letter-spacing:.04em; }
+  .sq { display:inline-flex; align-items:center; justify-content:center; border-radius:10px; color:#fff; font-weight:700; flex:none; }
+  .foot { position:absolute; right:96px; top:60px; font-size:22px; color:var(--gray); letter-spacing:.06em; }
+
+  /* opening: 表紙。左に題、右に今回の章 */
+  #opening .dots { left:120px; top:110px; }
+  #opening .kick { left:120px; top:170px; }
+  #opening h1 { left:120px; top:226px; width:940px; margin:0; font-size:92px; line-height:1.3; font-weight:900; letter-spacing:.02em; }
+  #opening .rule { left:120px; width:80px; height:4px; background:var(--ink); }
+  #opening .date { left:120px; font-size:32px; color:var(--sub); }
+  #opening .agenda { left:1160px; top:200px; width:640px; display:flex; flex-direction:column; gap:18px; }
+  #opening .agenda h3 { margin:0 0 4px; font-size:24px; color:var(--gray); font-weight:700; letter-spacing:.12em; }
+  #opening .ag { display:flex; align-items:center; gap:22px; padding:20px 26px; border-radius:16px; font-size:36px; font-weight:700; line-height:1.3; background:#fff; border:2px solid var(--line); }
+  #opening .ag .sq { width:56px; height:56px; font-size:28px; }
+  #opening .ag .who { margin-left:auto; font-size:24px; color:var(--gray); font-weight:400; }
+  #opening .badge { right:96px; top:96px; font-size:26px; font-weight:700; color:#fff; background:var(--coral); padding:6px 20px; border-radius:999px; letter-spacing:.06em; }
+
+  /* chapter: 中扉。章の色の大きな札と題 */
+  .chap .dots { left:120px; top:110px; }
+  .chap .card { left:120px; top:200px; width:1680px; height:600px; border-radius:28px; background:#fff; border:2px solid var(--line); }
+  .chap .sq { left:190px; top:390px; width:220px; height:220px; border-radius:36px; font-size:140px; font-weight:900; }
+  .chap .kick { left:520px; top:330px; font-size:32px; }
+  .chap h1 { left:520px; top:390px; width:1180px; margin:0; font-size:92px; line-height:1.25; font-weight:900; }
+  .chap .rule { left:520px; width:1180px; }
+  .chap .sub { left:520px; width:1180px; font-size:36px; color:var(--sub); line-height:1.5; }
+
+  /* recap: 3 段。薄い色の面に同じ色の細い枠、左に記号の札 */
+  .recap .dots { left:120px; top:92px; }
+  .recap .kick { left:120px; top:136px; font-size:26px; }
+  .recap h2 { left:120px; top:180px; width:1680px; margin:0; font-size:64px; font-weight:900; line-height:1.25; }
+  .recap .rule { left:120px; width:1680px; }
+  .recap .rows { left:120px; right:120px; display:flex; flex-direction:column; gap:22px; }
+  .recap .row { display:flex; align-items:center; gap:32px; padding:24px 36px; border-radius:18px; border:2px solid; min-height:150px; }
+  .recap .row .sq { width:64px; height:64px; font-size:32px; }
+  .recap .row .tx { flex:1; min-width:0; font-size:42px; line-height:1.35; font-weight:700; }
+  .recap .row small { flex:0 0 520px; font-size:30px; line-height:1.5; color:var(--sub); }
+  .recap .row .ico { flex:none; }
+
+  /* ending: グラレコの全景 */
+  #ending .img { left:300px; top:64px; width:1320px; height:742px; overflow:hidden; border-radius:16px; border:2px solid var(--line); background:#fff; }
+  #ending .img img { width:100%; height:100%; display:block; animation:kb 14s linear both; transform-origin:50% 40%; }
+  #ending .msg { left:0; right:0; top:846px; text-align:center; font-size:50px; font-weight:900; }
+  #ending .msg2 { left:0; right:0; top:926px; text-align:center; font-size:30px; color:var(--sub); }
+
+  /* outro: 締め */
+  #outro .dots { left:120px; top:100px; }
+  #outro .kick { left:120px; top:150px; font-size:28px; }
+  #outro h1 { left:120px; top:200px; margin:0; font-size:84px; font-weight:900; line-height:1.25; width:1500px; }
+  #outro .thx { left:122px; top:320px; font-size:32px; color:var(--sub); }
+  #outro .board { left:120px; top:400px; width:1680px; display:flex; gap:32px; align-items:stretch; }
+  #outro .board .l { flex:1; background:var(--coral-t); border:2px solid #f6b7bf; border-radius:18px; padding:38px 46px; }
+  #outro .board .tag { display:inline-block; color:#fff; background:var(--coral); font-size:26px; padding:4px 20px; margin-right:18px; font-weight:700; border-radius:999px; }
+  #outro .board .lead { font-size:30px; color:var(--sub); }
+  #outro .board .hl { font-size:50px; font-weight:900; margin-top:24px; line-height:1.35; }
+  #outro .roles { flex:0 0 560px; display:flex; flex-direction:column; gap:22px; }
+  #outro .role { flex:1; display:flex; align-items:center; gap:24px; padding:20px 30px; border-radius:18px; border:2px solid; font-size:34px; font-weight:700; }
+  #outro .role small { display:block; font-size:24px; color:var(--sub); font-weight:400; margin-top:4px; }
+  #outro .bye { left:120px; top:790px; font-size:44px; font-weight:900; }
+  #outro.nob h1 { top:300px; font-size:100px; } #outro.nob .kick { top:250px; } #outro.nob .dots { top:200px; } #outro.nob .thx { top:440px; }
+  #outro .credit { left:120px; bottom:10px; font-size:20px; line-height:1; white-space:nowrap; color:var(--gray); }
+
+  /* thumb: 動画のサムネイル(先頭フレーム)。表紙の体裁 */
+  #thumb .dots { left:120px; top:100px; }
+  #thumb .kick { left:120px; top:150px; font-size:40px; }
+  #thumb h1 { left:120px; top:220px; width:1500px; margin:0; font-size:108px; line-height:1.24; font-weight:900; }
+  #thumb .meta { left:122px; font-size:36px; color:var(--sub); }
+  #thumb .topics { left:120px; right:120px; bottom:150px; display:flex; flex-wrap:wrap; gap:16px; }
+  #thumb .topics > span { display:flex; align-items:center; gap:14px; font-size:32px; font-weight:700; padding:10px 28px 10px 12px; border-radius:14px; background:#fff; border:2px solid var(--line); white-space:nowrap; }
+  #thumb .topics .sq { width:46px; height:46px; font-size:24px; }
+  #thumb .badge { right:96px; top:96px; font-size:34px; font-weight:700; color:#fff; background:var(--coral); padding:6px 24px; border-radius:999px; letter-spacing:.08em; }
+</style>
+
+<section id="opening"></section>
+<section id="chapter" class="chap"></section>
+<section id="recap" class="recap"></section>
+<section id="ending"></section>
+<section id="outro"></section>
+<section id="thumb"></section>
+
+<script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const id = q.id || "opening", CH = EP.chapters, ch = CH[(+q.ch || 1) - 1];
+  const ND = +q.nd || 8;
+  const el = document.getElementById(id);
+  el.classList.add("on");
+  const s1 = (x) => x.toFixed(2) + "s";
+  const name = `${EP.label} ${EP.number || ""}`.trim();
+  // 題: series があれば series、なければ label + number。series があるときは label + number を小見出しにする
+  const big = EP.series || name, kick = EP.series ? name : "";
+  const foot = `<div class="foot in" style="--d:.2s">${name}</div>`;
+  const dots = (d) => `<div class="abs dots in" style="--d:${d || "0s"}"><i></i><i></i><i></i></div>`;
+  // 色: 章の色(episode.yaml の color)があればそれ、なければ珊瑚・山吹・空色を順に回す
+  const ROT = ["coral", "orange", "blue"];
+  const pal = (c, i) => PAL[(c && c.color) || ROT[i % 3]] || PAL[ROT[i % 3]];
+  // 隅の淡い円(表紙・締め・サムネイル)
+  const blobs = `<div class="blob in" style="right:-160px;top:-200px;width:560px;height:560px;background:#fbdcdc"></div>
+    <div class="blob in" style="left:-150px;bottom:-190px;width:420px;height:420px;background:#fde6c4;--d:.15s"></div>
+    <div class="blob in" style="right:240px;bottom:-260px;width:440px;height:440px;background:#d6ebf7;--d:.3s"></div>`;
+
+  if (id === "opening") {
+    const step = Math.max(0.6, (ND * 0.7) / Math.max(CH.length, 1));
+    el.innerHTML = blobs + dots() +
+      (kick ? `<div class="abs kick in">${kick}</div>` : "") +
+      `<h1 class="abs up" style="--d:.2s">${big}</h1>
+      <div class="abs rule grow" style="--d:.45s"></div>
+      <div class="abs date in" style="--d:.5s">${EP.date || ""}</div>
+      <div class="abs agenda in" style="--d:${s1(ND * 0.12)}"><h3>今回の章</h3>` +
+      CH.map((c, i) => `<div class="ag up" style="--d:${s1(ND * 0.18 + 0.3 + i * step)}"><span class="sq" style="background:${pal(c, i).hex}">${c.n}</span><span>${c.short || c.title}</span>${c.who ? `<span class="who">${c.who}</span>` : ""}</div>`).join("") +
+      `</div>${EP.badge ? `<div class="abs badge in" style="--d:.8s">${EP.badge}</div>` : ""}`;
+  }
+  if (id === "chapter") {
+    const P = pal(ch, ch.n - 1);
+    el.innerHTML = dots() + `<div class="abs card in"></div>
+      <div class="blob in" style="left:120px;top:200px;width:1680px;height:600px;border-radius:28px;background:linear-gradient(90deg, ${P.tint} 0 360px, transparent 360px)"></div>
+      <div class="abs sq pop" style="--d:.15s;background:${P.hex}">${ch.n}</div>
+      <div class="abs kick in" style="--d:.1s;color:${P.text}">第 ${ch.n} 章${ch.who ? "　" + ch.who : ""}</div>
+      <h1 class="abs up" style="--d:.35s">${ch.title}</h1>
+      <div class="abs rule grow" style="--d:.55s"></div>
+      <div class="abs sub up" style="--d:.7s">${ch.sub_card || ch.sub || ""}</div>` + foot;
+  }
+  if (id === "recap") {
+    const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26), i0 = ch.n - 1;
+    el.innerHTML = dots() + `<div class="abs kick in">第 ${ch.n} 章のまとめ</div>
+      <h2 class="abs in" style="--d:.1s">${ch.recap_title || ch.title}</h2>
+      <div class="abs rule grow" style="--d:.2s"></div>
+      <div class="abs rows">` +
+      items.map((r, i) => { const P = PAL[ROT[i % 3]]; return `
+        <div class="row up" style="--d:${s1(0.3 + i * step)};background:${P.tint};border-color:${P.hex}66">
+          <span class="sq" style="background:${P.hex}">${"ABC"[i]}</span>
+          <div class="tx">${r.text}</div><small>${r.sub || ""}</small>
+          <i data-ico="${r.icon}" data-s="84" data-c="${ROT[i % 3]}"></i>
+        </div>`; }).join("") + `</div>` + foot;
+  }
+  if (id === "ending") {
+    const e = EP.ending || {};
+    el.innerHTML = `
+      <div class="abs img in"><img src="${q.img || ""}"></div>
+      <div class="abs msg up" style="--d:.6s">${e.message || ""}</div>
+      <div class="abs msg2 up" style="--d:1.0s">${e.sub || ""}</div>`;
+  }
+  if (id === "outro") {
+    const o = EP.outro || {}, b = o.board, roles = (b && b.roles) || [];
+    if (!b) el.classList.add("nob");
+    el.innerHTML = blobs + dots() + `<div class="abs kick in">${name}</div>
+      <h1 class="abs up" style="--d:.1s">${o.headline || ""}</h1>
+      <div class="abs thx up" style="--d:.4s">${o.thanks || ""}</div>` +
+      (b ? `<div class="abs board up" style="--d:${s1(ND * 0.25)}">
+        <div class="l"><div><span class="tag">${b.tag || ""}</span><span class="lead">${b.lead || ""}</span></div>
+        <div class="hl">${b.text || ""}</div></div>
+        ${roles.length ? `<div class="roles">${roles.slice(0, 2).map((r, i) => { const P = PAL[["blue", "orange"][i]]; return `<div class="role up" style="--d:${s1(ND * (0.5 + 0.12 * i))};background:${P.tint};border-color:${P.hex}66"><i data-ico="${r.icon}" data-s="64" data-c="${["blue", "orange"][i]}"></i><div>${r.name}<small>${r.sub || ""}</small></div></div>`; }).join("")}</div>` : ""}
+      </div>` : "") +
+      `<div class="abs bye up" style="${b ? "" : "top:610px;font-size:56px;"}--d:${s1(ND * 0.7)}">${o.bye || ""}</div>
+      ${EP.credit ? `<div class="abs credit">${EP.credit}</div>` : ""}`;
+  }
+  if (id === "thumb") {
+    el.innerHTML = blobs + dots() +
+      (kick ? `<div class="abs kick">${kick}</div>` : "") +
+      `<h1 class="abs">${big}</h1>
+      <div class="abs meta">${EP.date || ""}</div>
+      <div class="abs topics">${CH.map((c, i) => `<span><span class="sq" style="background:${pal(c, i).hex}">${c.n}</span>${c.short || c.who || c.title}</span>`).join("")}</div>
+      ${EP.badge ? `<div class="abs badge">${EP.badge}</div>` : ""}`;
+  }
+
+  // 題の行数で、下に続く要素の位置を決める
+  const below = (h, sel, gap) => { const s = el.querySelector(sel); if (s) s.style.top = h.offsetTop + h.offsetHeight + gap + "px"; return s; };
+  const place = () => {
+    if (id === "chapter") {
+      const h = el.querySelector("h1");
+      for (let fs = 92; h.offsetHeight > fs * 1.25 * 3 + 4 && fs > 60; ) { fs -= 4; h.style.fontSize = fs + "px"; }
+      const r = below(h, ".rule", 26), sb = below(r, ".sub", 24);
+      // 札(上 200、高さ 600)の中で、見出しから副題までを縦の中央に寄せる
+      const k = el.querySelector(".kick"), top = k.offsetTop, bot = sb.offsetTop + sb.offsetHeight, dy = Math.round(500 - (top + bot) / 2);
+      [k, h, r, sb].forEach((e) => (e.style.top = e.offsetTop + dy + "px"));
+    }
+    if (id === "opening") {
+      // 題が 4 行以上になるなら縮める。罫線と日付は題の下に置く
+      const h = el.querySelector("h1");
+      for (let fs = 92; h.offsetHeight > fs * 1.3 * 3 + 4 && fs > 56; ) { fs -= 4; h.style.fontSize = fs + "px"; }
+      const r = below(h, ".rule", 30); below(r, ".date", 26);
+    }
+    if (id === "recap") {
+      const h = el.querySelector("h2"), r = below(h, ".rule", 22);
+      below(r, ".rows", 34);
+    }
+    if (id === "thumb") {
+      // サムネイルの題は 3 行まで。収まらなければ縮める。日付は題の下に置く
+      const h = el.querySelector("h1");
+      for (let fs = 108; h.offsetHeight > fs * 1.24 * 3 + 4 && fs > 64; ) { fs -= 4; h.style.fontSize = fs + "px"; }
+      below(h, ".meta", 24);
+    }
+  };
+
+  document.fonts.ready.then(() => document.fonts.load('900 16px "Noto Sans JP"', "あ")).then(async () => {
+    mountIcons();
+    place();
+    await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
+    const anims = document.getAnimations();
+    anims.forEach((a) => a.pause());
+    window.seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
+    window.END = Math.max(0, ...anims.filter((a) => a.effect.getComputedTiming().iterations === 1 && a.animationName !== "kb").map((a) => a.effect.getComputedTiming().endTime));
+    seek(0);
+    window.READY = true;
+  });
+</script>
+</html>

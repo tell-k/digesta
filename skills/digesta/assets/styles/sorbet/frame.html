@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- sorbet スタイルの本編の枠(スライド部分が透明な 1920x1080)。淡い桃色の紙、角丸のスライド窓、左上に 3 色の丸、右に白い章の欄(今の話題は章の色の面に白抜き)、下に白い字幕欄。#ch=1&topic=0 で章と話題を指定 -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --paper:#fcf5f2; --ink:#2b2626; --sub:#5f5656; --gray:#8c8282; --line:#eaddd9; --c:#ee6a7c; --ct:#c43a50; }
+  * { box-sizing:border-box; } html,body { margin:0; background:transparent; }
+  body { width:1920px; height:1080px; overflow:hidden; color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:400; position:relative; letter-spacing:.03em; }
+  /* スライドの窓: 穴の外側を、大きな影で紙の色に塗る */
+  #hole { position:absolute; left:44px; top:104px; width:1344px; height:756px; border-radius:14px; box-shadow:0 0 0 2400px var(--paper); }
+  #frame { position:absolute; left:42px; top:102px; width:1348px; height:760px; border:2px solid var(--line); border-radius:16px; }
+  .dots { display:flex; gap:9px; margin-right:6px; } .dots i { width:13px; height:13px; border-radius:50%; }
+  .dots i:nth-child(1) { background:#ee6a7c; } .dots i:nth-child(2) { background:#f3a73f; } .dots i:nth-child(3) { background:#4a9ccd; }
+  #top { position:absolute; left:44px; top:22px; right:44px; height:60px; display:flex; align-items:center; gap:22px; }
+  #top h1 { font-size:30px; margin:0; font-weight:900; white-space:nowrap; }
+  #top .dg { font-size:20px; font-weight:700; color:#fff; background:var(--c); padding:2px 14px; border-radius:999px; white-space:nowrap; }
+  #steps { margin-left:auto; display:flex; gap:30px; font-size:20px; height:60px; }
+  #steps span { display:flex; align-items:center; gap:10px; color:var(--gray); white-space:nowrap; font-weight:700; border-bottom:4px solid transparent; }
+  #steps span i { font-style:normal; width:30px; height:30px; border-radius:50%; border:2px solid currentColor; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  #steps span.on { color:var(--ct); border-bottom-color:var(--c); }
+  #side { position:absolute; left:1420px; top:104px; width:456px; height:756px; background:#fff; border:2px solid var(--line); border-radius:16px; padding:30px 28px 0; }
+  #side .k { font-size:20px; font-weight:700; color:var(--ct); }
+  #side .ttl { font-size:32px; line-height:1.35; margin-top:6px; font-weight:900; word-break:auto-phrase; }
+  #side .sub { font-size:19px; color:var(--sub); line-height:1.5; margin-top:8px; }
+  #side h3 { font-size:17px; margin:26px 0 10px; font-weight:700; color:var(--gray); letter-spacing:.12em; }
+  #side ul { margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  #side li { list-style:none; font-size:22px; line-height:1.35; padding:12px 14px 12px 56px; position:relative; color:var(--gray); font-weight:700; border-radius:10px; background:var(--paper); }
+  #side li.done { color:var(--sub); }
+  #side li.on { color:#fff; background:var(--c); }
+  #side li::before { content:attr(data-n); position:absolute; left:14px; top:11px; width:30px; height:30px; font-size:16px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid currentColor; font-weight:700; }
+  #side .icons { position:absolute; left:0; right:0; bottom:24px; display:flex; justify-content:center; gap:36px; }
+  #cap { position:absolute; left:44px; top:886px; width:1832px; height:172px; background:#fff; border:2px solid var(--line); border-radius:16px; }
+</style>
+<div id="hole"></div>
+<div id="frame"></div>
+<div id="top"><div class="dots"><i></i><i></i><i></i></div><h1 id="h1"></h1><span class="dg" id="dg"></span><div id="steps"></div></div>
+<div id="side"></div>
+<div id="cap"></div>
+<script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const CH = EP.chapters, ch = CH[(+q.ch || 1) - 1], topic = +q.topic || 0;
+  // 章の色(episode.yaml の color)があればそれ、なければ珊瑚・山吹・空色を順に回す
+  const P = PAL[ch.color] || PAL[["coral", "orange", "blue"][(ch.n - 1) % 3]];
+  document.documentElement.style.setProperty("--c", P.hex); document.documentElement.style.setProperty("--ct", P.text);
+  document.getElementById("h1").textContent = `${EP.label} ${EP.number || ""}`.trim();
+  document.getElementById("dg").textContent = EP.badge || "";
+  document.getElementById("steps").innerHTML = CH.map((c) => `<span class="${c.n === ch.n ? "on" : ""}"><i>${c.n}</i>${c.short || c.who || c.title}</span>`).join("");
+  const icons = ch.topics[topic].icons || [];
+  document.getElementById("side").innerHTML = `
+    <div class="k">第 ${ch.n} 章${ch.who ? "　" + ch.who : ""}</div>
+    <div class="ttl">${ch.title}</div><div class="sub">${ch.sub || ""}</div>
+    <h3>この章の話題</h3>
+    <ul>${ch.topics.map((t, i) => `<li data-n="${i + 1}" class="${i === topic ? "on" : i < topic ? "done" : ""}">${t.title}</li>`).join("")}</ul>
+    <div class="icons">${icons.map((n) => `<i data-ico="${n}" data-s="${icons.length > 1 ? 96 : 116}" data-c="${P.hex}"></i>`).join("")}</div>`;
+  document.fonts.ready.then(() => document.fonts.load('900 16px "Noto Sans JP"', "あ")).then(() => { mountIcons(); window.READY = true; });
+</script>
+</html>
