@@ -20,6 +20,7 @@
 - `mono`: 黄・黒・グレーの3色だけ
 - `breeze`: ビジネス寄りだが明るくカジュアル。淡いブルーグレーの地に白い角丸パネル、黄色のマーカー、丸ゴシック、キャラなし
 - `civic`: 行政の説明資料のような端正な見た目。白地に濃い青 1 色と生成りの面、Noto Sans JP、キャラなし。色と書体はデジタル庁デザインシステム(DADS)の値をもとにしている(出典: デジタル庁デザインシステムウェブサイト https://design.digital.go.jp/dads/ をもとに作成。デジタル庁が作ったものではない)
+- `cozy`: やわらかい図解風。生成りの紙に太い黒の角丸の枠、極太のゴシック、黄・ミント・水色・紺の面、黒い縁取りのフラットなピクトグラムと人物(SVG の線画)
 
 同じ架空の勉強会(`skills/digesta/assets/examples/study/`)を各スタイルでグラレコにした見本(描画元は `previews/<スタイル>.html`。doodle は `examples/study/grareco.html`):
 
@@ -30,6 +31,8 @@
 | ![pop](previews/pop.png) | ![mono](previews/mono.png) |
 | **breeze**(架空のプロダクト定例。`previews/breeze.html`) | **civic**(同じ定例。`previews/civic.html`) |
 | ![breeze](previews/breeze.png) | ![civic](previews/civic.png) |
+| **cozy**(同じ定例。`previews/cozy.html`) | |
+| ![cozy](previews/cozy.png) | |
 
 作り直し:
 
@@ -224,7 +227,7 @@ GEMINI_API_KEY=ここにキー
 
 | キー | 値 | 既定 | 説明 |
 |---|---|---|---|
-| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic`、または `styles_path` にあるスタイル名 | `business` (council / ceremony), `breeze` (conference), `doodle` (その他) | 見た目のスタイル |
+| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic` / `cozy`、または `styles_path` にあるスタイル名 | `business` (council / ceremony), `breeze` (conference), `doodle` (その他) | 見た目のスタイル |
 | `styles_path` | フォルダのパス(`:` 区切りかリスト) | 空 | 同梱していないスタイルを探すフォルダ。下の「独自のスタイル」を参照 |
 | `image_model` | モデル ID | `gemini-3.1-flash-image` | pop のキャラクター画像の生成に使う |
 | `external_api` | `ask` / `allow` / `deny` | `ask` | Gemini にナレーション原稿などを送ってよいか。下の「外部送信」を参照 |
@@ -319,7 +322,8 @@ digesta/
         │   ├── pop/             カラフルな議事録風スタイル(キャラクターは Gemini で生成)
         │   ├── mono/            黄・黒・グレーの3色スタイル
         │   ├── breeze/          明るめのビジネス風スタイル(角丸のパネル、黄色のマーカー)
-        │   └── civic/           行政の説明資料風スタイル(DADS の青と生成り、Noto Sans JP)
+        │   ├── civic/           行政の説明資料風スタイル(DADS の青と生成り、Noto Sans JP)
+        │   └── cozy/            やわらかい図解風スタイル(生成りの紙、太い黒の枠、黄・ミント・紺)
         ├── templates/           ひな形(ルール、議事録、動画の3つのテキスト)
         ├── examples/            作例(架空の勉強会 study/)
         └── reference.docx       議事録 docx の体裁のひな形

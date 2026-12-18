@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- cozy: 録画がない話題で、本編の枠に映すスライド(1344x756)。#ch=1&topic=0 で章と話題を指定し、cuts.yaml の slide を描く。
+     生成りの紙に極太の黒い題、小見出し(label)は紺の丸い札。本文は太い黒の角丸の白い札、強調(mark)は黄色のマーカー -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --ink:#1a1a1a; --sub:#4a4a4a; --gray:#6b6b6b; --paper:#faf7f0; --cream:#f5ecdc; --navy:#1d4fb0; --yellow:#f7c623; --mint:#74d3c3; --sky:#9ec3f2; --bw:3px; }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { width:1344px; height:756px; overflow:hidden; background:var(--paper); color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:500; letter-spacing:.02em; }
+  #s { position:absolute; inset:0; padding:48px 68px 40px 68px; display:flex; flex-direction:column; }
+  .label { align-self:flex-start; font-size:22px; font-weight:900; color:#fff; background:var(--navy); border-radius:999px; padding:4px 20px; margin-bottom:14px; }
+  h1, h2.ih { font-size:52px; line-height:1.3; margin:0 0 30px; font-weight:900; color:var(--ink); word-break:auto-phrase; }
+  h2.ih { font-size:42px; margin-bottom:22px; }
+  mark { background:linear-gradient(transparent 58%, var(--yellow) 58%); color:inherit; font-weight:900; padding:0 3px; }
+  ul { margin:0; padding:0; display:flex; flex-direction:column; gap:14px; }
+  li { list-style:none; font-size:32px; line-height:1.45; padding:16px 24px 16px 64px; position:relative; font-weight:700; background:#fff; border:var(--bw) solid var(--ink); border-radius:18px; }
+  li::before { content:""; position:absolute; left:24px; top:calc(16px + .725em - 10px); width:20px; height:20px; border-radius:50%; background:var(--mint); border:var(--bw) solid var(--ink); }
+  li:nth-child(3n+2)::before { background:var(--yellow); } li:nth-child(3n)::before { background:var(--sky); }
+  .note { margin-top:auto; padding-top:10px; font-size:21px; color:var(--sub); font-weight:700; }
+  /* kind: shot(記事の画面)/ image(記事の図や gif) */
+  .row { display:flex; gap:40px; flex:1; min-height:0; }
+  .browser { flex:0 0 760px; height:500px; overflow:hidden; background:#fff; border:var(--bw) solid var(--ink); border-radius:18px; display:flex; flex-direction:column; }
+  .bar { height:38px; flex:0 0 38px; background:var(--cream); display:flex; align-items:center; gap:8px; padding:0 14px; border-bottom:var(--bw) solid var(--ink); }
+  .bar i { width:13px; height:13px; border-radius:50%; background:var(--ink); }
+  .bar span { margin-left:10px; font-size:16px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:700; }
+  .browser img { width:100%; flex:1; min-height:0; object-fit:cover; object-position:top; display:block; }
+  .side { flex:1; display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .side h2 { font-size:34px; line-height:1.4; margin:0; font-weight:900; word-break:auto-phrase; }
+  .meta { font-size:22px; color:var(--sub); font-weight:700; }
+  .buzz { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
+  .buzz span { font-size:24px; font-weight:900; padding:6px 16px; border-radius:999px; background:var(--yellow); border:var(--bw) solid var(--ink); }
+  .url { margin-top:18px; font-size:20px; color:var(--sub); word-break:break-all; font-weight:700; }
+  .url b { color:#fff; background:var(--navy); border-radius:999px; padding:1px 12px; margin-right:10px; }
+  .fig { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .fig img { max-width:100%; max-height:100%; flex:1; min-height:0; object-fit:contain; width:100%; }
+  .cap { font-size:24px; margin-top:12px; text-align:center; color:var(--sub); font-weight:700; }
+  .row ul { flex:0 0 40%; justify-content:center; }
+  .row li { font-size:27px; }
+  /* 図解(diagram.js)の色: 黒い線、白い札、紺の強調、ミントの光らせる面、角丸は大きめ */
+  .dg { --dg-accent:var(--navy); --dg-tint:#dcf4ef; --dg-line:var(--ink); --dg-card:#ffffff; --dg-sub:var(--sub); --dg-radius:18px; --dg-mark:var(--ink); --dg-mark-bg:linear-gradient(transparent 58%, var(--yellow) 58%); --dg-ink:var(--ink); }
+</style>
+<div id="s"></div>
+<script src="episode.js"></script>
+<script src="diagram.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const ch = EP.chapters[(+q.ch || 1) - 1], tp = ch.topics[+q.topic || 0], slide = (tp.slides ? tp.slides[+q.s || 0] : tp.slide) || {};
+  const kind = slide.kind || "text";
+  const pts = (slide.points || []).length ? `<ul>${slide.points.map((p) => `<li>${p}</li>`).join("")}</ul>` : "";
+  const label = slide.label ? `<div class="label">${slide.label}</div>` : "";
+  let html;
+  if (kind === "shot") {
+    html = label + `<div class="row"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>${slide.url || ""}</span></div><img src="../${slide.image}"></div>` +
+      `<div class="side">${slide.title ? `<h2>${slide.title}</h2>` : ""}${slide.meta ? `<div class="meta">${slide.meta}</div>` : ""}` +
+      `${(slide.buzz || []).length ? `<div class="buzz">${slide.buzz.map((x) => `<span>${x}</span>`).join("")}</div>` : ""}</div></div>` +
+      `<div class="url"><b>URL</b>${slide.url || ""}</div>`;
+  } else if (kind === "image") {
+    const fig = `<div class="fig"><img id="fig" src="../${slide.image}">${slide.caption ? `<div class="cap">${slide.caption}</div>` : ""}</div>`;
+    html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + (pts ? `<div class="row">${fig}${pts}</div>` : fig) +
+      (slide.source || slide.note ? `<div class="note">${slide.source ? "出典: " + slide.source : slide.note}</div>` : "");
+  } else if (DIAGRAM_KINDS.includes(kind)) {  // 図解(diagram.js)。要素を読み上げに合わせて順に出す
+    html = label + (slide.heading ? `<h2 class="ih">${slide.heading}</h2>` : "") + diagram(slide, q) +
+      (slide.note ? `<div class="note dg-note">${slide.note}</div>` : "");
+  } else {
+    html = label + (slide.heading ? `<h1>${slide.heading}</h1>` : "") + pts + (slide.note ? `<div class="note">${slide.note}</div>` : "");
+  }
+  document.getElementById("s").innerHTML = html;
+  // 入りきらないときは文字を縮める
+  const s = document.getElementById("s");
+  const fit = () => { for (let k = 1; k > 0.6 && s.scrollHeight > s.clientHeight + 1; k -= 0.04) s.querySelectorAll("h1,li,.label,.note").forEach((el) => (el.style.zoom = k)); };
+  document.fonts.ready.then(() => document.fonts.load('900 16px "Noto Sans JP"', "あ")).then(() => { fit(); return Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r)))); }).then(() => { window.READY = true; });
+</script>
+</html>
