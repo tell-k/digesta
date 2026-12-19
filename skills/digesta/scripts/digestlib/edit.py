@@ -193,7 +193,8 @@ def render_overlay(ep, browser, item, force):
                   accent=ep.style.get("accent", "#215496"))
     if ep.wide:
         params["layout"] = "wide"
-    key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), html_files(ep, src) if custom else [])
+    # "rgba": 全面が不透明なコマを RGB で保存していた頃の撮影結果を使い回さない
+    key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), html_files(ep, src) if custom else [], "rgba")
     fd = ep.work / "frames" / f"ov_{key}"
     if force or not fresh(fd / "done", key):
         if fd.exists():

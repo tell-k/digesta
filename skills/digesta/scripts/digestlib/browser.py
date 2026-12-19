@@ -281,6 +281,17 @@ def capture_html(ep, browser, url, fd, d, clock=False, alpha=False):
             die("HTML の外部通信を遮断: " + ", ".join(blocked))
 
 
+def keep_alpha(png):
+    """Chrome は全面が不透明なコマを透明度なしの PNG で保存する。連番の途中で形式が変わると
+    ffmpeg がフィルタを組み直し、重ねた絵の時刻がずれて消えるので、RGBA にそろえる"""
+    with open(png, "rb") as f:
+        color_type = f.read(26)[25]  # IHDR の color type(6 が RGBA)
+    if color_type != 6:
+        from PIL import Image
+        with Image.open(png) as im:
+            im.convert("RGBA").save(png)
+
+
 def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False):
     """開いたページの CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ fd に撮る。
     check なら、撮る前に最後の時刻へ進め、図解の崩れ(diagram.js の dgCheck)を一覧で返す"""
@@ -329,7 +340,9 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False):
             if not clock:
                 pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         if alpha:
-            pg.screenshot(path=str(fd / f"{i:05d}.png"), type="png", omit_background=True)
+            png = fd / f"{i:05d}.png"
+            pg.screenshot(path=str(png), type="png", omit_background=True)
+            keep_alpha(png)
         else:
             pg.screenshot(path=str(fd / f"{i:05d}.jpg"), type="jpeg", quality=95)
     return issues
