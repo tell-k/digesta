@@ -10,6 +10,7 @@
 | `breeze` | ビジネス寄りだが、少し明るくカジュアルにしたいとき。社内勉強会や社内の定例 | 淡いブルーグレーの地に白い角丸パネル、濃紺の文字、章ごとの明るい差し色、黄色のマーカー、丸ゴシック(Zen Maru Gothic)。人物なし、ピクトグラムは business と同じ線画に薄い色の丸を敷く。グラレコは左 2/3 に 2×2 のパネル、右 1/3 に決定事項とネクストアクション。軽めのエレピとギターの BGM |
 | `pop` | 会議の記録を明るく見せたいとき、参加者の顔ぶれを出したいとき | 白地にカラフルなパステルの帯と太い枠、手書きの見出し、番号付きパネル、下部に決定事項とネクストアクション。**キャラクターは Gemini の画像生成**で作った水彩風イラスト(`chars.yaml`)。明るいギターとマリンバの BGM |
 | `cozy` | 社内勉強会、解説動画、ふりかえりなど、やわらかく親しみやすく見せたいとき | 生成りの紙(`#faf7f0`)に太い黒の角丸の枠、極太のゴシック(Noto Sans JP Black)。黄・ミント・水色・紺の面、紺の丸い札、黄色のマーカー、見出しの横に縦棒で区切った補足。ピクトグラムは黒い線で縁取ったフラットな絵で、右上に「ピッ」と光る 3 本線。人物は 2 人(肩までの髪でミントの服、短い髪で水色の服)を同じ線画で描き、表紙・中扉・まとめ・締めに置く。アコースティックギターとグロッケンの軽い BGM |
+| `sorbet` | 勉強会、社内共有、サービスや記事の紹介など、明るく軽く見せたいとき | 淡い桃色の紙(`#fcf5f2`)に珊瑚・山吹・空色の 3 色と濃い灰の文字、Noto Sans JP の太字。左上に 3 色の小さな丸、題の下に細い罫線、薄い色の面に同じ色の細い枠と色の角丸の番号札、表紙と締めの隅に大きな淡い円。人物なし、ピクトグラムは章の色の線画 |
 | `civic` | 報告会、説明会、定例など、端正に見せたいとき。社外にも見せるもの | 白地に濃い青 1 色(DADS の blue-900 `#0017c1`)と生成りの面(`#f3eee6`)。Noto Sans JP、小さな黒い見出しの下に青い太字の題、中扉は生成りの面に大きな題、まとめは青い面に白抜きの 3 本柱、表紙と締めの下端に青のグラデーション。角丸は小さめ(8〜12px)。人物なし、ピクトグラムは青の線画。落ち着いたピアノとマリンバの BGM |
 
 ## 公的な場面の選び方
@@ -24,7 +25,7 @@
 4. `digest.py image` → `digest.py video`。動画は本編の切り抜きを使い回し、カードと枠だけ撮り直す。BGM はスタイルの既定の指示文が違うので、作り直される(固定したいなら `bgm:` にファイルを指定)。
 5. 見比べたいときは、会議の `digesta.md` の `output_dir` を `output_business` などにして出し分ける。
 
-ユーザーが「硬い感じに」「キャラなしで」「ビジネス向けに」と言ったら business、「もっとゆるく」「手描き風に」なら doodle、「カラフルに」「議事録っぽいグラレコ」「人のイラストを入れて」なら pop、「色を抑えて」「3色くらいで」「黄色と黒で」なら mono、「ビジネスっぽいけど明るく」「硬すぎない感じで」なら breeze、「行政の資料みたいに」「端正に」「デザインシステムに沿って」「青 1 色で」なら civic、「かわいく」「やわらかく」「図解っぽく」「太い線で」なら cozy。
+ユーザーが「硬い感じに」「キャラなしで」「ビジネス向けに」と言ったら business、「もっとゆるく」「手描き風に」なら doodle、「カラフルに」「議事録っぽいグラレコ」「人のイラストを入れて」なら pop、「色を抑えて」「3色くらいで」「黄色と黒で」なら mono、「ビジネスっぽいけど明るく」「硬すぎない感じで」なら breeze、「行政の資料みたいに」「端正に」「デザインシステムに沿って」「青 1 色で」なら civic、「かわいく」「やわらかく」「図解っぽく」「太い線で」なら cozy、「明るく軽く」「パステルで」「桃色っぽく」なら sorbet。
 
 mono のグラレコは doodle と同じ部品で書く。`data-box` の色名は `yellow`(薄い黄の塗り)、`gray`(グレーの線)、`white`、`none` だけを使い、強調は `<mark>`(薄い黄)か `.xl`(黒地に白抜き)にする。doodle 用に書いた HTML から色指定を置き換えるだけで移せる。
 
@@ -91,7 +92,7 @@ doodle の部品(`tag` `big` `xl` `note` `bub` `chip` `ar` `qa` `data-box`)に�
 
 doodle と同じ `data-box` 属性も使えるが、揺れない直線の枠に変換される。
 
-ピクトグラムの名前(`assets/styles/business/pict.js`。breeze / civic / cozy も同じ。cozy で足した名前は「cozy スタイル」): `calendar` `check` `bulb` `target` `chart` `trend` `people` `person` `clock` `flag` `warning` `question` `note` `rocket` `doc` `gear` `cloud` `server` `laptop` `phone` `mail` `chat` `search` `money` `home` `wrench` `shield` `arrow` `cycle` `thermo` `pin` `mic` `list` `numbered`。doodle 系の名前のうち `docs` `checklist` `coin` `standing` `tablet` `map` も、同じ意味の絵の別名として使える(スタイルを切り替えても止まらないように)。人物の絵は用意していない(人は名前の文字で表す)。
+ピクトグラムの名前(`assets/styles/business/pict.js`。breeze / civic / cozy / sorbet も同じ。cozy で足した名前は「cozy スタイル」。sorbet にも同じ名前の線画がある): `calendar` `check` `bulb` `target` `chart` `trend` `people` `person` `clock` `flag` `warning` `question` `note` `rocket` `doc` `gear` `cloud` `server` `laptop` `phone` `mail` `chat` `search` `money` `home` `wrench` `shield` `arrow` `cycle` `thermo` `pin` `mic` `list` `numbered`。doodle 系の名前のうち `docs` `checklist` `coin` `standing` `tablet` `map` も、同じ意味の絵の別名として使える(スタイルを切り替えても止まらないように)。人物の絵は用意していない(人は名前の文字で表す)。
 
 追加するときは `digest/icons.business.js` に、`Object.assign(ICONS, { 名前(p) { p.rect(...); p.path("M…"); } })` の形で書く。ペンのメソッドは `rect(x,y,w,h,r)` `circ(cx,cy,r)` `line(x1,y1,x2,y2,太さ)` `path(d,塗り,太さ)` `poly(点)` `dot(cx,cy,r)` `text(x,y,文字,サイズ)`。100x100 の枠に、太さ4前後の線で、塗りなしで描く。
 
@@ -138,6 +139,17 @@ doodle と同じ `data-box` 属性も使えるが、揺れない直線の枠に�
 - ピクトグラム: business 系(`pict.js`)と同じ名前に、`robot` `book` `network` `browser` `building` `plane` `train` `suitcase` `parcel` `stamp` `layers` `puzzle` `filter` `cubes` `scale` `image` `summit` `clipboard` `star` を足した。`checklist` は `clipboard` の絵。`data-c` は 1 つ目の面の塗り(`yellow` `teal` `sky` `navy` や章の色名)で、2 つ目からの面は白。56px 以上の絵には右上に 3 本線が付く(`data-spark="none"` で消す)
 - 人物: `pict.js` の `person(who, pose, 高さ)`。`who` は `mina`(肩までの髪、ミントの服)か `taku`(短い髪、水色の服)、`pose` は `point`(指さす)・`think`(あごに手)・`cheer`(両手を上げる)。カードには自動で置く(表紙に 2 人、中扉に指さす 1 人、まとめに考える 1 人、締めに 2 人)。グラレコに置くなら `<i data-person="mina:point" data-s="160"></i>`。外部の画像生成は使わない。`episode.yaml` の `face` は無視する
 - グラレコ: 部品の名前と書き方は breeze と同じ。パネルの見出しは章の色の面(1 黄、2 ミント、3 水色、4 紺)、`tag` は紺の丸い札、`box` `tint` `steps` は黒い枠の札。決定事項は紺の面、ネクストアクションはクリームの面
+
+## sorbet スタイル
+
+淡い桃色の紙に、珊瑚・山吹・空色の 3 色で組む、明るく軽いスタイル。
+
+- 色: 紙 `#fcf5f2`、文字は濃い灰 `#2b2626`、罫線 `#eaddd9`。基本の 3 色は珊瑚 `#ee6a7c`、山吹 `#f3a73f`、空色 `#4a9ccd`、薄い面はそれぞれ `#fde6e6` `#fdf0db` `#e2f1f9`
+- 章の色: `episode.yaml` の章の `color` をそのまま使う。3 章なら `coral` → `orange` → `blue` が既定の見た目に合う(書かなければこの順に回る)。`teal` `green` `purple` `magenta` `navy` も使える
+- カード: 左上に 3 色の小さな丸。表紙(太字の題の下に短い罫線と日付、右に白い札の章一覧と色の番号札、隅に淡い円)、中扉(白い札の左に章の色の薄い帯と大きな番号札、題の下に細い罫線)、まとめ(題の下に細い罫線、A・B・C の 3 段。各段は薄い色の面に同じ色の細い枠、左に色の札、右にピクトグラム)、締め(淡い桃色の札と、空色・山吹の担当の札)
+- 本編の枠: 紙の色の地に角丸のスライド窓、左上に 3 色の丸、右に白い章の欄(今の話題は章の色の面)、下に白い字幕欄
+- スライド(`slide.html`): 小見出し(`label`)は灰、題は太字で下に細い罫線。箇条は薄い色の面(珊瑚・山吹・空色の順)で、行頭は色の角丸の四角。図解は珊瑚と淡い桃色の面、強調は淡い桃色のマーカー
+- グラレコ: 部品の名前と書き方は breeze と同じ。パネルは白い面に細い枠で、見出しは章の色の薄い面と色の番号札(1 珊瑚、2 山吹、3 空色、4 青緑)。決定事項は珊瑚の面、ネクストアクションは白い面
 
 ## 同梱していないスタイルを使う(styles_path)
 

@@ -110,7 +110,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 - 字幕データ: 動画に焼き込んだ字幕(区切りごとの `.ass`)を完成動画の時刻にずらして集め、mp4 と同じ名前の `.srt` と `.vtt` を `output/` に出す。YouTube などに字幕として上げる用。文と時刻は焼き込みと同じなので、字幕を直したいときはナレーションや切り抜きの字幕を直して `video` を作り直す。
 - `outro`: 締め。`board` を消せば告知なしの締めになる。告知の文言や宛先は、ルールか素材で確認できたものだけを書く。`board.roles`(担当の枠)は、どのスタイルでも先頭の 2 つしか表示されない。3 つ目以降は警告なしで消える(ある会議で「打ち合わせ」の枠が落ちた)。ネクストアクションが 3 つ以上あるときは、担当ごとにまとめて 2 つに収め(例「モック修正と説明動画 / 木田さん」)、残りは `text` に書く。
 
-イラスト名は選んだスタイルの登録名か、`digest/icons.<style>.js`(なければ `digest/icons.js`)に追加した名前を使う。名前の一覧は、doodle / mono / pop が `references/grareco-guide.md`「4. イラスト」、business / breeze / civic / cozy が `references/styles.md`。plan / video は未登録名があると YAML の場所を表示して止まる(添字は 0 から数える)。face は先頭の名前だけ検査し、人物や飾りを描かない pict.js 系(business / breeze / civic / cozy)では face / deco を無視する。スタイルを切り替えたら、まず `plan` で未登録の名前がないかを見る。
+イラスト名は選んだスタイルの登録名か、`digest/icons.<style>.js`(なければ `digest/icons.js`)に追加した名前を使う。名前の一覧は、doodle / mono / pop が `references/grareco-guide.md`「4. イラスト」、business / breeze / civic / cozy / sorbet が `references/styles.md`。plan / video は未登録名があると YAML の場所を表示して止まる(添字は 0 から数える)。face は先頭の名前だけ検査し、人物や飾りを描かない pict.js 系(business / breeze / civic / cozy / sorbet)では face / deco を無視する。スタイルを切り替えたら、まず `plan` で未登録の名前がないかを見る。
 
 ## 5. ナレーション原稿(narration.md)
 
@@ -136,7 +136,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 | キー | 値 | 説明 |
 |---|---|---|
 | `external_api` | `ask` / `allow` / `deny` | Gemini に原稿を送ってよいか。`deny` なら narration は say、bgm は none になる |
-| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic` / `cozy` | 既定は council・ceremony が business、conference が breeze、ほかは doodle |
+| `style` | `doodle` / `business` / `pop` / `mono` / `breeze` / `civic` / `cozy` / `sorbet` | 既定は council・ceremony が business、conference が breeze、ほかは doodle |
 | `narration` | `gemini` / `voicevox` / `say` / `none` | 既定は gemini |
 | `voice` | `Leda` など | gemini の声。聞き比べは `digest.py voices <会議> Leda Autonoe Zephyr` |
 | `voice_style` | 英文 | gemini への口調の指示 |
