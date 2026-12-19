@@ -1,0 +1,247 @@
+<!doctype html>
+<!-- lilac スタイルの動画カード。淡い青紫の地(#f0f2ff)に大きな角丸の白いカード、濃い紺の文字と藤紫(#6a5bbd)、Noto Sans JP。
+     組み方: 題は読点のあとを藤紫に、番号は藤紫の角丸の札に白抜き、箱は薄い藤紫の面、結論の箱だけ藤紫で塗って白抜き。表紙と締めの地は細い方眼。
+     #id=opening|chapter|recap|ending|outro|thumb &ch=章番号 &nd=ナレーション秒 &img=グラレコ画像の URL。
+     内容は episode.js(digest.py が episode.yaml から生成)から読む。アニメーションはフェードと短いスライドだけ。seek(ms) で時刻を指定して1フレームずつ撮る -->
+<html lang="ja"><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --paper:#f0f2ff; --grid:#e2e6fa; --ink:#1e2033; --sub:#4d5069; --gray:#7d8099; --line:#dfe2f0; --acc:#6a5bbd; --acct:#5847ad; --tint:#f0ecfa; --panel:#f1f0f6;
+          --shadow:0 14px 40px rgba(72,80,160,.14), 0 2px 6px rgba(72,80,160,.06); }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { width:1920px; height:1080px; overflow:hidden; color:var(--ink); font-family:"Noto Sans JP", sans-serif; font-weight:400; position:relative; background:var(--paper); letter-spacing:.03em; }
+  section { position:absolute; inset:0; display:none; overflow:hidden; } section.on { display:block; }
+  .abs { position:absolute; }
+  .in { animation:fadein .6s ease-out both; animation-delay:var(--d,0s); }
+  .up { animation:slideup .6s cubic-bezier(.2,.7,.2,1) both; animation-delay:var(--d,0s); }
+  .pop { animation:pop .7s cubic-bezier(.2,.8,.2,1.1) both; animation-delay:var(--d,0s); }
+  @keyframes fadein { from { opacity:0; } to { opacity:1; } }
+  @keyframes slideup { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:none; } }
+  @keyframes pop { from { opacity:0; transform:scale(.9); } to { opacity:1; transform:none; } }
+  @keyframes kb { from { transform:scale(1.0); } to { transform:scale(1.04); } }
+  h1, h2, .ttl, .hl { word-break:auto-phrase; }
+  .ln { display:block; }
+  b { font-weight:700; }
+  mark { background:linear-gradient(transparent 62%, #ddd5f5 62%); color:inherit; font-weight:700; padding:0 2px; }
+  .acc { color:var(--acct); }
+  /* 細い方眼の地(表紙・締め・サムネイル) */
+  .gridbg { position:absolute; inset:0; background-image:linear-gradient(var(--grid) 2px, transparent 2px), linear-gradient(90deg, var(--grid) 2px, transparent 2px); background-size:72px 72px; background-position:-2px -2px; }
+  /* 大きな角丸の白いカード */
+  .card { position:absolute; left:60px; top:56px; width:1800px; height:968px; background:#fff; border-radius:36px; box-shadow:var(--shadow); }
+  .kick { font-size:30px; font-weight:700; color:var(--acct); letter-spacing:.04em; }
+  .sq { display:inline-flex; align-items:center; justify-content:center; border-radius:10px; color:#fff; font-weight:700; flex:none; background:var(--acc); }
+  .foot { position:absolute; right:132px; top:112px; font-size:22px; color:var(--gray); letter-spacing:.06em; }
+
+  /* opening: 表紙。方眼の地に、左に題(読点のあとは青から藤紫のグラデーション)、右に傾けた白いカードで今回の章 */
+  #opening .kick { left:140px; top:190px; font-size:38px; color:#4f6cd4; }
+  #opening h1 { left:140px; top:250px; width:920px; margin:0; font-size:96px; line-height:1.3; font-weight:900; letter-spacing:.02em; }
+  #opening h1 .acc, #thumb h1 .acc { background:linear-gradient(90deg, #4f6cd4, #7a5bd0); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #opening .date { left:140px; font-size:34px; color:var(--sub); font-weight:700; }
+  #opening .agenda { left:1100px; top:230px; width:700px; padding:48px 48px 52px; background:#fff; border-radius:28px; box-shadow:var(--shadow); transform:rotate(-2.5deg); display:flex; flex-direction:column; gap:16px; }
+  #opening .agenda h3 { margin:0 0 12px; font-size:38px; font-weight:700; }
+  #opening .ag { display:flex; align-items:center; gap:20px; padding:20px 24px; border-radius:14px; font-size:36px; font-weight:700; line-height:1.3; background:var(--tint); }
+  #opening .ag .sq { width:54px; height:54px; font-size:28px; }
+  #opening .ag .who { margin-left:auto; font-size:22px; color:var(--sub); font-weight:400; white-space:nowrap; }
+  #opening .badge { left:140px; top:120px; font-size:26px; font-weight:700; color:#fff; background:var(--acc); padding:6px 22px; border-radius:999px; letter-spacing:.06em; }
+
+  /* chapter: 中扉。白いカードに題、下に章の並び(今の章だけ藤紫で塗る) */
+  .chap .kick { left:150px; top:150px; font-size:34px; }
+  .chap h1 { left:150px; top:210px; width:1620px; margin:0; font-size:88px; line-height:1.3; font-weight:900; }
+  .chap .sub { left:152px; width:1600px; font-size:36px; color:var(--sub); line-height:1.5; font-weight:500; }
+  .chap .steps { left:150px; right:150px; top:610px; height:300px; display:flex; align-items:stretch; gap:0; }
+  .chap .st { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:24px 20px; border-radius:20px; background:var(--tint); text-align:center; }
+  .chap .st .k { font-size:26px; font-weight:700; color:var(--acct); letter-spacing:.08em; }
+  .chap .st .t { font-size:36px; font-weight:700; line-height:1.4; word-break:auto-phrase; }
+  .chap .st.on { color:#fff; } .chap .st.on .k { color:#fff; opacity:.85; }
+  .chap .arw { flex:0 0 70px; display:flex; align-items:center; justify-content:center; }
+  .chap .arw i { width:0; height:0; border-left:26px solid var(--acc); border-top:18px solid transparent; border-bottom:18px solid transparent; }
+
+  /* recap: 白いカードに題、番号の札つきの薄い藤紫の行。最後の行(結論)だけ藤紫で塗る */
+  .recap .kick { left:150px; top:140px; font-size:30px; }
+  .recap h2 { left:150px; top:192px; width:1620px; margin:0; font-size:68px; font-weight:900; line-height:1.3; }
+  .recap .rows { left:150px; right:150px; display:flex; flex-direction:column; gap:20px; }
+  .recap .row { display:flex; align-items:center; gap:30px; padding:22px 36px; border-radius:18px; background:var(--tint); min-height:156px; }
+  .recap .row .sq { width:64px; height:64px; font-size:32px; }
+  .recap .row .tx { flex:1; min-width:0; font-size:42px; line-height:1.35; font-weight:700; }
+  .recap .row small { flex:0 0 500px; font-size:29px; line-height:1.5; color:var(--sub); }
+  .recap .row .ico { flex:none; }
+  .recap .row.last { background:var(--acc); color:#fff; }
+  .recap .row.last .sq { background:#fff; color:var(--acct); } .recap .row.last small { color:#e6e1fa; } .recap .row.last mark { background:none; color:#fff; text-decoration:underline; text-decoration-thickness:3px; text-underline-offset:6px; }
+
+  /* ending: グラレコの全景 */
+  #ending .img { left:300px; top:64px; width:1320px; height:742px; overflow:hidden; border-radius:24px; background:#fff; box-shadow:var(--shadow); }
+  #ending .img img { width:100%; height:100%; display:block; animation:kb 14s linear both; transform-origin:50% 40%; }
+  #ending .msg { left:0; right:0; top:846px; text-align:center; font-size:50px; font-weight:900; }
+  #ending .msg2 { left:0; right:0; top:926px; text-align:center; font-size:30px; color:var(--sub); }
+
+  /* outro: 締め。白いカードに題、藤紫で塗った結論の箱と、灰紫の面に白い役割の箱 */
+  #outro .kick { left:150px; top:140px; font-size:30px; }
+  #outro h1 { left:150px; top:192px; margin:0; font-size:80px; font-weight:900; line-height:1.3; width:1600px; }
+  #outro .thx { left:152px; top:310px; font-size:32px; color:var(--sub); }
+  #outro .board { left:150px; top:400px; width:1620px; display:flex; gap:30px; align-items:stretch; }
+  #outro .board .l { flex:1; background:var(--acc); color:#fff; border-radius:22px; padding:40px 48px; }
+  #outro .board .tag { display:inline-block; color:var(--acct); background:#fff; font-size:26px; padding:4px 20px; margin-right:18px; font-weight:700; border-radius:999px; }
+  #outro .board .lead { font-size:30px; color:#e6e1fa; }
+  #outro .board .hl { font-size:50px; font-weight:900; margin-top:24px; line-height:1.4; }
+  #outro .board .hl mark { background:none; color:#fff; text-decoration:underline; text-decoration-thickness:3px; text-underline-offset:8px; }
+  #outro .roles { flex:0 0 560px; display:flex; flex-direction:column; gap:18px; padding:22px; border-radius:22px; background:var(--panel); }
+  #outro .role { flex:1; display:flex; align-items:center; gap:24px; padding:18px 28px; border-radius:16px; background:#fff; font-size:34px; font-weight:700; }
+  #outro .role small { display:block; font-size:24px; color:var(--sub); font-weight:400; margin-top:4px; }
+  #outro .bye { left:150px; top:800px; font-size:44px; font-weight:900; }
+  #outro.nob h1 { top:330px; font-size:96px; } #outro.nob .kick { top:270px; } #outro.nob .thx { top:470px; }
+  #outro .credit { left:150px; bottom:64px; font-size:20px; line-height:1; white-space:nowrap; color:var(--gray); }
+
+  /* thumb: 動画のサムネイル(先頭フレーム)。表紙の体裁 */
+  #thumb .kick { left:120px; top:130px; font-size:44px; color:#4f6cd4; }
+  #thumb h1 { left:120px; top:200px; width:1560px; margin:0; font-size:112px; line-height:1.24; font-weight:900; }
+  #thumb .meta { left:122px; font-size:38px; color:var(--sub); font-weight:700; }
+  #thumb .topics { left:120px; right:120px; bottom:130px; display:flex; flex-wrap:wrap; gap:16px; }
+  #thumb .topics > span { display:flex; align-items:center; gap:14px; font-size:32px; font-weight:700; padding:10px 28px 10px 12px; border-radius:16px; background:#fff; box-shadow:var(--shadow); white-space:nowrap; }
+  #thumb .topics .sq { width:46px; height:46px; font-size:24px; }
+  #thumb .badge { right:96px; top:96px; font-size:34px; font-weight:700; color:#fff; background:var(--acc); padding:6px 24px; border-radius:999px; letter-spacing:.08em; }
+</style>
+
+<section id="opening"></section>
+<section id="chapter" class="chap"></section>
+<section id="recap" class="recap"></section>
+<section id="ending"></section>
+<section id="outro"></section>
+<section id="thumb"></section>
+
+<script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const id = q.id || "opening", CH = EP.chapters, ch = CH[(+q.ch || 1) - 1];
+  const ND = +q.nd || 8;
+  const el = document.getElementById(id);
+  el.classList.add("on");
+  const s1 = (x) => x.toFixed(2) + "s";
+  const name = `${EP.label} ${EP.number || ""}`.trim();
+  // 題: series があれば series、なければ label + number。series があるときは label + number を小見出しにする
+  const big = EP.series || name, kick = EP.series ? name : "";
+  const foot = `<div class="foot in" style="--d:.2s">${name}</div>`;
+  // 題の読点のあとを藤紫にする(「今ゼロから始めるなら、この順番」)。読点がなければそのまま
+  const acc = (t) => { t = t || ""; const i = t.indexOf("、"), h = t.slice(0, i), open = (h.match(/<[a-z]/gi) || []).length === (h.match(/<\//g) || []).length; return i > 0 && i < t.length - 1 && open ? `${t.slice(0, i + 1)}<span class="acc">${t.slice(i + 1)}</span>` : t; };
+  // 表紙とサムネイルの題: 読点がなければ、題の全体をグラデーションにする
+  // 読点があれば、読点のあとで改行する
+  const hero = (t) => { const a = acc(t); if (a === (t || "")) return `<span class="acc ln">${t || ""}</span>`; const i = a.indexOf('<span class="acc">'); return `<span class="ln">${a.slice(0, i)}</span>${a.slice(i).replace('class="acc"', 'class="acc ln"')}`; };
+  // 行(.ln)が折り返すなら、折り返さなくなるまで題の文字を縮める(下限まで)
+  const fitLines = (h, fs, min) => { const wraps = () => [...h.querySelectorAll(".ln")].some((l) => l.getClientRects().length > 1 || l.offsetHeight > fs * 1.6); for (; wraps() && fs > min; ) { fs -= 4; h.style.fontSize = fs + "px"; } };
+  // 色: 章の色(episode.yaml の color)があればそれ、なければ藤紫・青・緑を順に回す
+  const ROT = ["purple", "blue", "green"];
+  const pal = (c, i) => PAL[(c && c.color) || ROT[i % 3]] || PAL[ROT[i % 3]];
+  const grid = `<div class="gridbg in"></div>`, card = `<div class="card in"></div>`;
+
+  if (id === "opening") {
+    const step = Math.max(0.6, (ND * 0.7) / Math.max(CH.length, 1));
+    el.innerHTML = grid + (EP.badge ? `<div class="abs badge in">${EP.badge}</div>` : "") +
+      (kick ? `<div class="abs kick in">${kick}</div>` : "") +
+      `<h1 class="abs up" style="--d:.2s">${hero(big)}</h1>
+      <div class="abs date in" style="--d:.5s">${EP.date || ""}</div>
+      <div class="abs agenda in" style="--d:${s1(ND * 0.12)}"><h3>${acc("今回の内容、" + CH.length + " つの章")}</h3>` +
+      CH.map((c, i) => `<div class="ag up" style="--d:${s1(ND * 0.18 + 0.3 + i * step)}"><span class="sq" style="background:${pal(c, i).hex}">${c.n}</span><span>${c.short || c.title}</span>${c.who ? `<span class="who">${c.who}</span>` : ""}</div>`).join("") +
+      `</div>`;
+  }
+  if (id === "chapter") {
+    const P = pal(ch, ch.n - 1);
+    const steps = CH.map((c, i) => (i ? `<div class="arw"><i></i></div>` : "") +
+      `<div class="st${c.n === ch.n ? " on" : ""}" style="${c.n === ch.n ? `background:${P.hex}` : ""}"><div class="k">CHAPTER ${c.n}</div><div class="t">${c.short || c.title}</div></div>`).join("");
+    el.innerHTML = card + `<div class="abs kick in" style="--d:.1s;color:${P.text}">第 ${ch.n} 章${ch.who ? "　" + ch.who : ""}</div>
+      <h1 class="abs up" style="--d:.3s">${acc(ch.title)}</h1>
+      <div class="abs sub up" style="--d:.5s">${ch.sub_card || ch.sub || ""}</div>
+      <div class="abs steps in" style="--d:.7s">${steps}</div>` + foot;
+  }
+  if (id === "recap") {
+    const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26);
+    el.innerHTML = card + `<div class="abs kick in">第 ${ch.n} 章のまとめ</div>
+      <h2 class="abs in" style="--d:.1s">${acc(ch.recap_title || ch.title)}</h2>
+      <div class="abs rows">` +
+      items.map((r, i) => { const last = items.length > 1 && i === items.length - 1; return `
+        <div class="row up${last ? " last" : ""}" style="--d:${s1(0.3 + i * step)}">
+          <span class="sq">${i + 1}</span>
+          <div class="tx">${r.text}</div><small>${r.sub || ""}</small>
+          <i data-ico="${r.icon}" data-s="84" data-c="${last ? "#ffffff" : "purple"}"></i>
+        </div>`; }).join("") + `</div>` + foot;
+  }
+  if (id === "ending") {
+    const e = EP.ending || {};
+    el.innerHTML = `
+      <div class="abs img in"><img src="${q.img || ""}"></div>
+      <div class="abs msg up" style="--d:.6s">${e.message || ""}</div>
+      <div class="abs msg2 up" style="--d:1.0s">${e.sub || ""}</div>`;
+  }
+  if (id === "outro") {
+    const o = EP.outro || {}, b = o.board, roles = (b && b.roles) || [];
+    if (!b) el.classList.add("nob");
+    el.innerHTML = (b ? card : grid) + `<div class="abs kick in">${name}</div>
+      <h1 class="abs up" style="--d:.1s">${acc(o.headline)}</h1>
+      <div class="abs thx up" style="--d:.4s">${o.thanks || ""}</div>` +
+      (b ? `<div class="abs board up" style="--d:${s1(ND * 0.25)}">
+        <div class="l"><div><span class="tag">${b.tag || ""}</span><span class="lead">${b.lead || ""}</span></div>
+        <div class="hl">${b.text || ""}</div></div>
+        ${roles.length ? `<div class="roles">${roles.slice(0, 2).map((r, i) => `<div class="role up" style="--d:${s1(ND * (0.5 + 0.12 * i))}"><i data-ico="${r.icon}" data-s="64" data-c="purple"></i><div>${r.name}<small>${r.sub || ""}</small></div></div>`).join("")}</div>` : ""}
+      </div>` : "") +
+      `<div class="abs bye up" style="${b ? "" : "top:620px;font-size:56px;"}--d:${s1(ND * 0.7)}">${o.bye || ""}</div>
+      ${EP.credit ? `<div class="abs credit">${EP.credit}</div>` : ""}`;
+  }
+  if (id === "thumb") {
+    el.innerHTML = grid +
+      (kick ? `<div class="abs kick">${kick}</div>` : "") +
+      `<h1 class="abs">${hero(big)}</h1>
+      <div class="abs meta">${EP.date || ""}</div>
+      <div class="abs topics">${CH.map((c, i) => `<span><span class="sq" style="background:${pal(c, i).hex}">${c.n}</span>${c.short || c.who || c.title}</span>`).join("")}</div>
+      ${EP.badge ? `<div class="abs badge">${EP.badge}</div>` : ""}`;
+  }
+
+  // 題の行数で、下に続く要素の位置を決める
+  const below = (h, sel, gap) => { const s = el.querySelector(sel); if (s) s.style.top = h.offsetTop + h.offsetHeight + gap + "px"; return s; };
+  const shrink = (h, fs, lh, lines, min) => { for (; h.offsetHeight > fs * lh * lines + 4 && fs > min; ) { fs -= 4; h.style.fontSize = fs + "px"; } };
+  const place = () => {
+    if (id === "chapter") {
+      const h = el.querySelector("h1");
+      shrink(h, 88, 1.3, 2, 56);
+      below(h, ".sub", 22);
+      // 章が多いときは、並びの文字を縮める
+      if (CH.length > 4) el.querySelectorAll(".st .t").forEach((t) => (t.style.fontSize = Math.max(24, 36 - (CH.length - 4) * 4) + "px"));
+    }
+    if (id === "opening") {
+      // 題が 4 行以上になるなら縮める。日付は題の下に置く
+      const h = el.querySelector("h1");
+      fitLines(h, 96, 64); shrink(h, parseInt(getComputedStyle(h).fontSize), 1.3, 3, 56);
+      below(h, ".date", 30);
+      // 題の塊(札・小見出し・題・日付)と章のカードを、字幕の上の領域(縦 0〜880)の中ほどに寄せる
+      const blk = [".badge", ".kick", "h1", ".date"].map((x) => el.querySelector(x)).filter(Boolean);
+      const top = Math.min(...blk.map((e) => e.offsetTop)), bot = Math.max(...blk.map((e) => e.offsetTop + e.offsetHeight)), dy = Math.round(440 - (top + bot) / 2);
+      blk.forEach((e) => (e.style.top = e.offsetTop + dy + "px"));
+      const a = el.querySelector(".agenda"); a.style.top = Math.max(60, Math.round(440 - a.offsetHeight / 2)) + "px";
+    }
+    if (id === "recap") {
+      const h = el.querySelector("h2");
+      shrink(h, 68, 1.3, 2, 48);
+      below(h, ".rows", 36);
+    }
+    if (id === "outro" && el.querySelector(".board")) {
+      const h = el.querySelector("h1");
+      shrink(h, 80, 1.3, 1, 56);
+    }
+    if (id === "thumb") {
+      // サムネイルの題は 3 行まで。収まらなければ縮める。日付は題の下に置く
+      const h = el.querySelector("h1");
+      fitLines(h, 112, 72); shrink(h, parseInt(getComputedStyle(h).fontSize), 1.24, 3, 64);
+      below(h, ".meta", 24);
+    }
+  };
+
+  document.fonts.ready.then(() => document.fonts.load('900 16px "Noto Sans JP"', "あ")).then(async () => {
+    mountIcons();
+    place();
+    await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
+    const anims = document.getAnimations();
+    anims.forEach((a) => a.pause());
+    window.seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
+    window.END = Math.max(0, ...anims.filter((a) => a.effect.getComputedTiming().iterations === 1 && a.animationName !== "kb").map((a) => a.effect.getComputedTiming().endTime));
+    seek(0);
+    window.READY = true;
+  });
+</script>
+</html>
