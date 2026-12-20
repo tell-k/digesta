@@ -5,6 +5,33 @@ from functools import cache
 
 from .common import CLEAN, FONT_CACHE, RGB_IN, TAG, TOPIC_TITLE_POS, TOYUV, ass_ts, die, dur_of, fresh, mark, run, sha
 from .browser import capture_html, html_files
+from .prepare import ensure_fonts
+
+# 図形のつなぎ(assets/transition.html)。join / in / out の type に書ける
+GRAPHIC = ("panels", "circles", "brush", "stripes", "stars", "drip", "pixels", "rings", "hearts", "wave",
+           "dots", "blinds", "zigzag", "split", "ink", "glitch", "tiles", "swoosh", "shutter", "doors")
+# telop / lower_third の組み込みの型(assets/overlay.html)
+TELOP_STYLES = ("impact", "keyword", "quote", "band", "shadow", "corner", "variety", "pop", "talk", "list", "underline",
+                "burst", "typing", "stamp", "neon", "marker", "bubble", "news", "mincho", "handwrite", "point", "count", "glitch")
+LOWER_STYLES = ("plain", "bar", "tag", "line")
+# 型ごとの字数の目安(超えると警告)。大きな見出しの型は短く
+TELOP_LIMIT = {"impact": 16, "keyword": 8, "variety": 12, "pop": 12, "burst": 10, "neon": 14, "glitch": 14, "count": 12,
+               "handwrite": 16, "stamp": 4, "corner": 14, "point": 22}
+# 型が使う見出し用のフォント。使う型が出たときだけ取得する
+OVERLAY_FONTS = {
+    "NotoSansJP-Black.ttf": ["notosansjp", "Noto Sans JP", 900, "NotoSansJP[wght].ttf"],
+    "DelaGothicOne-Regular.ttf": ["delagothicone", "Dela Gothic One", 400],
+    "ReggaeOne-Regular.ttf": ["reggaeone", "Reggae One", 400],
+    "MochiyPopOne-Regular.ttf": ["mochiypopone", "Mochiy Pop One", 400],
+    "YuseiMagic-Regular.ttf": ["yuseimagic", "Yusei Magic", 400],
+    "ShipporiMinchoB1-ExtraBold.ttf": ["shipporiminchob1", "Shippori Mincho B1", 800],
+    "MPLUS1Code-Bold.ttf": ["mplus1code", "M PLUS 1 Code", 700, "MPLUS1Code[wght].ttf"],
+    "ZenMaruGothic-Black.ttf": ["zenmarugothic", "Zen Maru Gothic", 900],
+}
+STYLE_FONTS = {"variety": "DelaGothicOne-Regular.ttf", "point": "DelaGothicOne-Regular.ttf", "count": "DelaGothicOne-Regular.ttf",
+               "burst": "ReggaeOne-Regular.ttf", "pop": "MochiyPopOne-Regular.ttf", "handwrite": "YuseiMagic-Regular.ttf",
+               "stamp": "ShipporiMinchoB1-ExtraBold.ttf", "mincho": "ShipporiMinchoB1-ExtraBold.ttf",
+               "typing": "MPLUS1Code-Bold.ttf", "neon": "ZenMaruGothic-Black.ttf"}
 
 
 def crop_filter(crop, width, height):
@@ -22,13 +49,14 @@ def enc(ep):
     return ["-c:v", "libx264", "-preset", "fast", "-crf", "15", *TAG, "-r", str(ep.fps), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
 
 
-def transition(spec):
+def transition(spec, side="join"):
     if not isinstance(spec, dict) or not isinstance(spec.get("type"), str):
         raise ValueError("トランジションに type が必要")
     name = spec["type"]
     if name == "cut":
         return name, 0.0
-    d = float(spec.get("d", 0.3))
+    # 図形のつなぎは覆って去るまでを描くので長め。in / out はその片側
+    d = float(spec.get("d", (1.0 if side == "join" else 0.5) if name in GRAPHIC else 0.3))
     if not 0 < d <= 60:
         raise ValueError("トランジションの d は0秒より長く60秒以内")
     return name, d
@@ -42,9 +70,17 @@ def clip_fx(topic, clip):
     return {**topic.get("fx", {}), **clip.get("fx", {})}
 
 
+def join_overlap(topic):
+    """join で隣り合う clip を重ねる秒。図形のつなぎは切れ目で切り替えるので重ねない"""
+    if "join" not in topic:
+        return 0
+    name, d = transition(topic["join"])
+    return 0 if name in GRAPHIC else d
+
+
 def timeline(topic):
     off = 0.0
-    overlap = transition(topic["join"])[1] if "join" in topic else 0
+    overlap = join_overlap(topic)
     for clip in topic["clips"]:
         start = float(clip["start"])
         speed = float(clip_fx(topic, clip).get("speed", 1))
@@ -86,8 +122,14 @@ def check_effects(ep, topic):
     for side in ("in", "out", "join"):
         if side not in topic:
             continue
-        name, d = transition(topic[side])
-        if name != "cut" and xfade(name) not in transition_names():
+        name, d = transition(topic[side], side)
+        if name in GRAPHIC:
+            if not topic.get("clips"):
+                raise ValueError(f"図形のつなぎ({name})は clips の話題に指定する")
+            colors = topic[side].get("colors", [])
+            if not isinstance(colors, list) or not all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|[a-z]+", c) for c in colors):
+                raise ValueError("colors は色(#rrggbb など)のリスト")
+        elif name != "cut" and xfade(name) not in transition_names():
             raise ValueError(f"知らないトランジション: {name}")
         targets = lengths if side == "join" else lengths[:1] if side == "in" else lengths[-1:]
         if any(d > length / 2 for length in targets):
@@ -129,7 +171,7 @@ def video_fx(ep, fx, duration):
 def edges(ep, layer, specs, duration, size):
     """単色とだけ合成し、区切りの尺を保つ。"""
     for side, spec in specs.items():
-        name, d = transition(spec)
+        name, d = transition(spec, side)
         if name == "cut":
             continue
         if d > duration / 2:
@@ -157,7 +199,12 @@ def overlays(ep, topic, warns):
         if not topic.get("clips") or not isinstance(topic[field], list):
             raise ValueError(f"{field} は clips の話題にリストで指定する")
         for item in topic[field]:
-            if not isinstance(item, dict) or not item.get(required):
+            if not isinstance(item, dict):
+                raise ValueError(f"{field} に {required} が必要")
+            if field == "telop" and item.get("style") == "list":
+                if not isinstance(item.get("items"), list) or not item["items"]:
+                    raise ValueError("telop の list には items(箇条のリスト)が必要")
+            elif not item.get(required):
                 raise ValueError(f"{field} に {required} が必要")
             at = float(item.get("at", -1))
             for clip, start, off, length, speed in timeline(topic):
@@ -170,15 +217,19 @@ def overlays(ep, topic, warns):
             if not math.isfinite(d) or d <= 0:
                 raise ValueError(f"{field} の表示時間が不正")
             params = dict(item, kind=kind, d=d)
+            if "items" in params:
+                params["items"] = "\n".join(str(x).replace("\n", " ") for x in params["items"])
             if kind == "telop":
                 style = params.setdefault("style", "impact")
-                if style not in ("impact", "keyword", "quote"):
-                    raise ValueError(f"telop の style が不正: {style}")
-                if style != "quote" and len(str(item["text"])) > (16 if style == "impact" else 8):
+                if style not in TELOP_STYLES:
+                    raise ValueError(f"telop の style が不正: {style}(使えるのは {' / '.join(TELOP_STYLES)})")
+                if len(str(item.get("text", ""))) > TELOP_LIMIT.get(style, 24) and style != "quote":
                     warns.append(f"telop が長い: {item['text']}")
                 if any(a < pos + d and pos < b for a, b in spans):
                     warns.append(f"telop が重なる: {at}秒")
                 spans.append((pos, pos + d))
+            if kind == "lower" and params.get("style", "plain") not in LOWER_STYLES:
+                raise ValueError(f"lower_third の style が不正: {params['style']}(使えるのは {' / '.join(LOWER_STYLES)})")
             if kind == "html":
                 src = (ep.digest / item["html"]).resolve()
                 if not src.is_relative_to(ep.digest) or not src.is_file():
@@ -186,15 +237,50 @@ def overlays(ep, topic, warns):
             yield pos, d, params
 
 
+def overlay_fonts(ep, style):
+    """組み込みの型が使う見出し用のフォントを揃え、lib/overlay-fonts.css を書く"""
+    need = ["NotoSansJP-Black.ttf"] + ([STYLE_FONTS[style]] if style in STYLE_FONTS else [])
+    ensure_fonts({fn: OVERLAY_FONTS[fn] for fn in need})
+    css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n'
+                  for fn, (_, fam, w, *_) in OVERLAY_FONTS.items())
+    path = ep.lib / "overlay-fonts.css"
+    if not path.exists() or path.read_text(encoding="utf-8") != css:
+        path.write_text(css, encoding="utf-8")
+    return css
+
+
+def graphic_layers(topic):
+    """図形のつなぎを重ね表示として並べる(切り抜きの上に重ね、図形が全面を覆う瞬間を切れ目に合わせる)"""
+    rows = list(timeline(topic)) if topic.get("clips") else []
+    if not rows:
+        return
+    end = rows[-1][2] + rows[-1][3]
+    for side in ("in", "join", "out"):
+        if side not in topic or topic[side]["type"] not in GRAPHIC:
+            continue
+        name, d = transition(topic[side], side)
+        item = {"kind": "transition", "look": name, "d": d, "phase": "both" if side == "join" else side}
+        if topic[side].get("colors"):
+            item["colors"] = ",".join(topic[side]["colors"])
+        if side == "in":
+            yield 0.0, d, item
+        elif side == "out":
+            yield end - d, d, item
+        else:
+            for row in rows[1:]:
+                yield row[2] - d / 2, d, item
+
+
 def render_overlay(ep, browser, item, force):
-    custom = item["kind"] == "html"
-    src = ep.digest / item["html"] if custom else ep.lib / "overlay.html"
+    custom = item["kind"] in ("html", "transition")
+    src = ep.digest / item["html"] if item["kind"] == "html" else ep.lib / ("transition.html" if custom else "overlay.html")
     params = dict(item, font=re.sub(r" Bold$", "", ep.style.get("subtitle_font", "sans-serif")),
                   accent=ep.style.get("accent", "#215496"))
     if ep.wide:
         params["layout"] = "wide"
+    fonts = overlay_fonts(ep, item.get("style")) if not custom else ""
     # "rgba": 全面が不透明なコマを RGB で保存していた頃の撮影結果を使い回さない
-    key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), html_files(ep, src) if custom else [], "rgba")
+    key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), fonts, html_files(ep, src) if item["kind"] == "html" else [], "rgba")
     fd = ep.work / "frames" / f"ov_{key}"
     if force or not fresh(fd / "done", key):
         if fd.exists():
@@ -216,7 +302,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     head = ep.full_ass_head if ep.wide else ep.ass_head
     frame_key = ("wide", ch, topic["title"], ep.cfg["topic_title"]) if ep.wide else Path(str(frame) + ".key").read_text(encoding="utf-8")
     key = sha("topic", clips, crop_ch, clean, head, ep.paper, ep.fps, frame_key, v.stat().st_size)
-    layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in overlays(ep, topic, [])]
+    layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in [*overlays(ep, topic, []), *graphic_layers(topic)]]
     if layers:
         key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])
     specs = {k: topic[k] for k in ("in", "out") if k in topic}
@@ -230,7 +316,8 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         return dur_of(out), False
     ass, inputs, fc = head, [], []
     style = "Full" if ep.wide else "Sub"
-    join, overlap = transition(topic["join"]) if "join" in topic else (None, 0)
+    join = transition(topic["join"])[0] if "join" in topic else None
+    overlap = join_overlap(topic)
     rows = list(timeline(topic))
     n = len(rows)
     for i, (c, a, off, d, speed) in enumerate(rows):
@@ -284,7 +371,8 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
         cv = f"cv{k}"
     n += len(layers)
-    layer = edges(ep, f"[{cv}]null", specs, end, ep.clip_size) if specs else None
+    plain = {k: v for k, v in specs.items() if v["type"] not in GRAPHIC}  # 図形のつなぎは重ね表示として描いた
+    layer = edges(ep, f"[{cv}]null", plain, end, ep.clip_size) if plain else None
     base = layer + "," if layer else f"[{cv}]"
     if not ep.wide:
         fc.append(base + f"pad=1920:1080:44:104:color={ep.paper}[pv]")
