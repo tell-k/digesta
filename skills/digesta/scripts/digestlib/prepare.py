@@ -57,7 +57,7 @@ def sync_lib(ep, with_episode=True):
     ensure_fonts(ep.fonts)
     ep.lib.mkdir(parents=True, exist_ok=True)
     for f in ep.lib.iterdir():  # 別のスタイルの残骸を消す
-        if f.name not in ("fonts.css", "episode.js", "icons.js", "slide.html", "overlay.html", "diagram.js") and not (ep.style_dir / f.name).exists():
+        if f.name not in ("fonts.css", "episode.js", "icons.js", "slide.html", "overlay.html", "diagram.js", "transition.html", "overlay-fonts.css") and not (ep.style_dir / f.name).exists():
             f.unlink()
     for f in ep.style_dir.iterdir():
         if not (ep.lib / f.name).exists() or (ep.lib / f.name).read_bytes() != f.read_bytes():
@@ -66,6 +66,7 @@ def sync_lib(ep, with_episode=True):
         shutil.copy(SKILL / "assets/slide.html", ep.lib / "slide.html")
     if not (ep.style_dir / "overlay.html").exists():
         shutil.copy(SKILL / "assets/overlay.html", ep.lib / "overlay.html")
+    shutil.copy(SKILL / "assets/transition.html", ep.lib / "transition.html")
     diagram = (SKILL / "assets/diagram.js").read_bytes()
     if ep.portrait:
         # 縦型だけ図解のはみ出し検査を画面に合わせ、横型の描画キャッシュを維持する

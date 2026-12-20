@@ -19,7 +19,44 @@ telop: [{at: 65, text: 最高の仲間, style: impact}]  # 既定2.5秒
 overlays: [{at: 68, html: mg/count.html, d: 3}]
 ```
 
-初めて映る人の名前は冒頭に一度だけ左下へ。決定・結論、数字、笑いや拍手の直前の一言から1話題1〜2個に絞る。impact は16字、keyword は8字が目安。quote は発言どおりに抜き出す。特に議会では言い換えが必要なら字幕だけにする。独自 HTML は透明な1344×756、動きは `references/slides.md`「HTML の時計」と同じ。スタイルの overlay.html で共通の雛形を差し替えられる。frames で表示中のコマを見る。
+初めて映る人の名前は冒頭に一度だけ左下へ。決定・結論、数字、笑いや拍手の直前の一言から1話題1〜2個に絞る。字数の目安を超えると plan が警告する。quote は発言どおりに抜き出す。特に議会では言い換えが必要なら字幕だけにする。独自 HTML は透明な1344×756、動きは `references/slides.md`「HTML の時計」と同じ。スタイルの overlay.html で共通の雛形を差し替えられる。frames で表示中のコマを見る。
+
+### telop の型(style)
+
+| style | 見た目 | 目安・追加の項目 | 向く場面 |
+|---|---|---|---|
+| impact(既定) | 中央に大きく弾む色の板 | 16字 | 決定・結論 |
+| keyword | 短い言葉を色の板で | 8字 | 話題の見出し |
+| quote | 発言の引用 | 発言どおり | 名言、議会 |
+| band | 白い帯に色のグラデーション文字が左から伸びる | sub で 2 行目 | 企業 PR、紹介 |
+| shadow | 装飾を抑えた白文字がぼかしから現れる | | 式典、落ち着いた場面 |
+| corner | 右上の話題の札 | 14字、sub で下段 | 話題の表示 |
+| underline | 白い帯に色の文字、下に線が伸びる | | インタビュー |
+| talk | 番組風の 2 段。上に前置き、下に赤の本題 | sub が前置き | 問いかけ、ツッコミ |
+| list | 番号つきの箇条が順に出る板 | text が見出し、items が箇条 | 要点、手順 |
+| point | 丸い札と白い帯 | 22字、sub で札の文字(既定 POINT) | 要点 |
+| marker | 白い板の文字に黄色の蛍光ペン | | 強調 |
+| news | 赤い札と白い帯が左から入る | sub で札の文字(既定 速報) | お知らせ |
+| bubble | 吹き出し | sub で話し手 | 心の声、来場者の声 |
+| typing | 1 文字ずつ打ち込む | | 時刻、技術の話 |
+| count | 文中の数字が 0 から数え上がる | 12字、sub で見出し | 実績、人数 |
+| variety | 太い縁取りの文字が 1 字ずつ弾む | 12字 | バラエティ、イベント |
+| pop | 1 字ずつ色の違う丸い文字 | 12字 | 子ども向け、かわいい場面 |
+| burst | 集中線ときらめきの上で金の文字が揺れる | 10字 | 盛り上がりの頂点 |
+| neon | ネオン管が点滅してから灯る | 14字。color で光の色 | 夜、音楽 |
+| glitch | 色ずれと裂け目で乱れてから止まる | 14字 | 技術、ゲーム |
+| handwrite | 手書き風の文字が少し傾いて書かれる | 16字 | 感想、ゆるい場面 |
+| mincho | 明朝体と上下の細い線 | sub で上の小見出し | 式典、結婚式 |
+| stamp | 赤いはんこが叩きつけられる | 4字、sub で下の小さな文字 | 決定、完売 |
+
+色の板や文字の色はスタイルの accent。`color: "#e0202a"` で変えられる。会議では impact / keyword / quote / band / point を中心にし、派手な型(variety / pop / burst / neon / glitch)は wedding / event で使う。lower_third も `style` を選べる。plain(既定。色の板)、bar(色の棒と白い板)、tag(色の札の肩書きと濃い板の名前)、line(影つきの白文字と色の下線)。
+
+```yaml
+telop:
+  - {at: 65, text: 屋台めぐり, sub: おすすめは揚げたて, style: corner, d: 4}
+  - {at: 80, text: 楽しみ方, style: list, items: [屋台, 体験会, 野外ステージ], d: 5}
+lower_third: [{at: 60, name: 山田太郎, role: 実行委員長, style: bar}]
+```
 
 独自 HTML で画面を図形で覆って次の clip に切り替える(つなぎの演出)ときは、話題に `join: {type: cut}` を書く。join がないと clip ごとに白いフェードが入り、覆う途中の図形が白く飛ぶ。図形が画面をすべて覆う瞬間を clip の切れ目に合わせる(例: d が 1 秒なら at を切れ目の 0.5 秒前の元録画の秒にする)。
 
@@ -39,7 +76,10 @@ clips:
 ```
 
 - in / out は話題の最初と最後(スライドも可)。紙色との間で切り替え、区切りをまたがない。join は録画の隣り合う clip の動画と音を d 秒重ねる。前の字幕は重なりの開始で切れる。
-- type は ffmpeg の xfade 名(fade / fadewhite / slideleft / circleopen / zoomin / pixelize など)、flash(白)、dip(黒)、cut(瞬時)。d は既定0.3秒、対象の長さの半分以内。
+- type は ffmpeg の xfade 名(fade / fadewhite / slideleft / circleopen / zoomin / pixelize など)、flash(白)、dip(黒)、cut(瞬時)、または下の図形のつなぎ。d は既定0.3秒、対象の長さの半分以内。
+- 図形のつなぎ(clips の話題だけ): 色の図形が画面を覆い、全面を覆った瞬間に切り替わって、図形が去る。join では切れ目をまたいで d 秒(既定 1 秒)。in は話題の頭で図形が去るところだけ、out は話題の終わりに覆うところだけを d 秒(既定 0.5 秒)で描くので、前の話題の out と次の話題の in に同じ type を書くと話題をまたいでつながる。`colors: ["#215496", "#ffffff"]` で色を変えられる(既定は型ごとの配色)。
+  - 面で覆う: panels(四方から色の板)、blinds(横の羽板)、shutter(上下の扉)、doors(左右の戸)、split(対角線の 2 色)、zigzag(ぎざぎざの縁)、swoosh(弓なりの 3 色)、wave(波)、drip(垂れる絵の具)、brush(筆)、stripes(斜めの細い帯)
+  - 形で覆う: circles(円が広がり穴で抜ける)、rings(同心円)、stars(星)、hearts(ハート)、ink(墨のしぶき)、dots(網点)、tiles(回るタイル)、pixels(8 ビットの四角)、glitch(色ずれの横帯)
 - fx は話題の設定を clip ごとに上書きできる。speed は正の倍率、速度変更時は無音。speed 指定時は字幕不可。0.5倍未満で必要なら smooth: true で補間する(低速)。kenburns は in / out、grade は warm / cool / film / mono / lut:media/look.cube (digest からの相対パス)。vignette と letterbox は true で有効。枠・字幕にはかからない。
 
 ## 3. ワイプ(喋るキャラクター)
