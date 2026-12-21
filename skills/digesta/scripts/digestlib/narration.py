@@ -1,6 +1,8 @@
 """ナレーション(音声合成)と Gemini の呼び出し"""
-import base64, json, os, re, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .common import die, dur_of, fresh, mark, run, sha
 
@@ -48,25 +50,83 @@ def gemini_key_source():
     return None, None
 
 
-def gemini_key():
+def gemini_keys():
+    """使ってよいキーを優先順にすべて返す。先頭は gemini_key_source() のキー。
+    ~/.config/digesta/gemini.env は # で始まらない行をすべて予備のキーとして足す(日次の上限に達したら次へ切り替える)"""
     k, src = gemini_key_source()
     if not k:
         die("Gemini の API キーがない。プロジェクトか会議のフォルダの .env に GEMINI_API_KEY=... と書く(~/.config/digesta/gemini.env でもよい)。中身は表示しないこと")
+    keys = [k]
+    f = Path.home() / ".config/digesta/gemini.env"
+    if f.is_file():
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = re.sub(r"^\s*(?:export\s+)?GEMINI_API_KEY\s*=\s*", "", line.strip()).strip("'\"")
+            if line and not line.startswith("#") and line not in keys:
+                keys.append(line)
     # 改行や空白を含むキーをそのまま送ると、HTTP ライブラリがエラー文の中にキー本体を表示してしまう。ここで止める
-    if re.search(r"\s", k) or len(k) < 20:
-        die(f"Gemini の API キーの形式がおかしい({src})。1 行に 1 つのキーだけを書く(コメント行は # で始める)。中身は表示しないこと")
-    return k
+    for i, x in enumerate(keys, 1):
+        if re.search(r"\s", x) or len(x) < 20:
+            die(f"Gemini の API キー({i} 本目)の形式がおかしい({src if i == 1 else f})。1 行に 1 つのキーだけを書く(コメント行は # で始める)。中身は表示しないこと")
+    return keys
+
+
+EXHAUSTED = Path.home() / ".cache/digesta/gemini_exhausted.json"  # {キーのハッシュ: 使えるようになる時刻}。キー本体は書かない
+
+
+def _kid(k):
+    return hashlib.sha256(k.encode()).hexdigest()[:12]
+
+
+def _exhausted():
+    try:
+        s = json.loads(EXHAUSTED.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {h: t for h, t in s.items() if t > time.time()}
+
+
+def _mark_exhausted(k):
+    # 日次の枠は太平洋時間の 0 時に戻る
+    pt = datetime.now(ZoneInfo("America/Los_Angeles"))
+    reset = (pt + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    EXHAUSTED.parent.mkdir(parents=True, exist_ok=True)
+    EXHAUSTED.write_text(json.dumps(_exhausted() | {_kid(k): reset.timestamp()}))
+
+
+def gemini_post(url, body, what, timeout, hint=""):
+    """Gemini に POST して応答の JSON を返す。
+    429 のうち日次の上限はそのキーを翌日まで外して次のキーへ、毎分の上限は指定の秒数だけ待って同じキーで送り直す"""
+    dead = _exhausted()
+    keys = [k for k in gemini_keys() if _kid(k) not in dead]
+    if not keys:
+        die(f"{what}: どのキーも今日の上限に達している(太平洋時間の 0 時に戻る。{EXHAUSTED} を消すとすぐに試し直す){hint}")
+    data = json.dumps(body).encode()
+    for i, k in enumerate(keys, 1):
+        for _ in range(6):
+            req = urllib.request.Request(url, data=data, headers={"x-goog-api-key": k, "Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError as e:
+                msg = e.read().decode(errors="replace")
+                if e.code != 429:
+                    die(f"{what} HTTP {e.code}: {msg[:600]}{hint}")
+                if re.search(r"per ?day", msg, re.IGNORECASE):
+                    _mark_exhausted(k)
+                    print(f"  {what}: キー {i}/{len(keys)} が今日の上限に達した。次のキーに切り替える", file=sys.stderr)
+                    break
+                m = re.search(r"retry in ([\d.]+)\s*s|\"retryDelay\":\s*\"([\d.]+)s", msg)
+                wait = float(m.group(1) or m.group(2)) + 1 if m else 30
+                print(f"  {what}: 毎分の上限(HTTP 429)。{wait:.0f} 秒待って送り直す", file=sys.stderr)
+                time.sleep(wait)
+        else:
+            print(f"  {what}: キー {i}/{len(keys)} で毎分の上限が続いた。次のキーに切り替える", file=sys.stderr)
+    die(f"{what}: すべてのキー({len(keys)} 本)が上限に達した{hint}")
 
 
 def gemini_audio(body, what):
-    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", data=json.dumps(body).encode(),
-                                 headers={"x-goog-api-key": gemini_key(), "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=900) as r:
-            res = json.load(r)
-    except urllib.error.HTTPError as e:
-        die(f"{what} HTTP {e.code}: {e.read().decode()[:600]}")
-    audio = [c for s in res.get("steps", []) if s.get("type") == "model_output" for c in s.get("content", []) if c.get("type") == "audio"]
+    res = gemini_post("https://generativelanguage.googleapis.com/v1beta/interactions", body, what, timeout=900)
+    audio =[c for s in res.get("steps", []) if s.get("type") == "model_output" for c in s.get("content", []) if c.get("type") == "audio"]
     if not audio:
         die(f"{what}: 音声が返ってこなかった: " + json.dumps(res, ensure_ascii=False)[:600])
     return base64.b64decode(audio[-1]["data"])

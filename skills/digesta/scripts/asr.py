@@ -127,10 +127,10 @@ def gemini_allowed(root):
 
 def gemini_transcribe(root, wavs):
     """{名前: wav} をまとめて 1 回の Gemini 呼び出しで聞き取り、{名前: 文} を返す(無料枠の回数を使わないよう 1 回にまとめる)"""
-    import base64, urllib.error, urllib.request
+    import base64
 
     from digestlib.common import Ep
-    from digestlib.narration import gemini_key
+    from digestlib.narration import gemini_post
     ep = Ep(root)
     ep.need_external("Gemini によるナレーションの聞き取り")
     parts = [{"text": "次の各音声を、聞こえたとおりに日本語で書き起こしてください。言い直しや読み間違いも直さずに書きます。"
@@ -139,12 +139,7 @@ def gemini_transcribe(root, wavs):
         parts += [{"text": f"名前: {name}"}, {"inline_data": {"mime_type": "audio/wav", "data": base64.b64encode(wav.read_bytes()).decode()}}]
     body = {"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{ep.cfg['gemini_asr_model']}:generateContent"
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"x-goog-api-key": gemini_key(), "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=600) as r:
-            res = json.load(r)
-    except urllib.error.HTTPError as e:
-        sys.exit(f"Gemini の聞き取り HTTP {e.code}: {e.read().decode()[:600]}(--local でローカルの文字起こしに切り替えられる)")
+    res = gemini_post(url, body, "Gemini の聞き取り", timeout=600, hint="(--local でローカルの文字起こしに切り替えられる)")
     return json.loads("".join(p.get("text", "") for p in res["candidates"][0]["content"]["parts"]))
 
 
