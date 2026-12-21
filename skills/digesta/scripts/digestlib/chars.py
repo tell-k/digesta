@@ -1,11 +1,11 @@
 """キャラクター画像とワイプ"""
-import base64, hashlib, json, math, subprocess, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, math, subprocess
 from pathlib import Path
 
 import yaml
 
 from .common import FONT_CACHE, die, fresh, mark, sha
-from .narration import gemini_key
+from .narration import gemini_post
 
 
 def gemini_image(ep, prompt, dst, src=None):
@@ -13,13 +13,7 @@ def gemini_image(ep, prompt, dst, src=None):
     inp = ([{"type": "image", "data": base64.b64encode(Path(src).read_bytes()).decode(), "mime_type": "image/jpeg"}] if src else []) + [{"type": "text", "text": prompt}]
     body = {"model": ep.cfg["image_model"], "input": inp,
             "response_format": {"type": "image", "mime_type": "image/jpeg", "aspect_ratio": "1:1", "image_size": "1K"}}
-    req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions", data=json.dumps(body).encode(),
-                                 headers={"x-goog-api-key": gemini_key(), "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=600) as r:
-            res = json.load(r)
-    except urllib.error.HTTPError as e:
-        die(f"Gemini 画像生成 HTTP {e.code}: {e.read().decode()[:600]}")
+    res = gemini_post("https://generativelanguage.googleapis.com/v1beta/interactions", body, "Gemini 画像生成", timeout=600)
     imgs = [c for st in res.get("steps", []) if st.get("type") == "model_output" for c in st.get("content", []) if c.get("type") == "image"]
     if not imgs:
         die("Gemini 画像生成: 画像が返ってこなかった: " + json.dumps(res, ensure_ascii=False)[:600])
