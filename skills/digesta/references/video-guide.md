@@ -14,6 +14,7 @@
 
 | ファイル | 読むとき |
 |---|---|
+| `references/storyline.md` | スライドや図解を書く前に。見出しの決め方と、絵コンテ(`storyboard`)での確かめ方 |
 | `references/slides.md` | 録画がない話題をスライドで書くとき、図解(cycle / hub / flow など)や HTML のアニメーションを使うとき、`layout: full`(枠なしの全画面・縦型)のとき |
 | `references/effects.md` | テロップ・ロワーサード・透過 HTML を重ねるとき、話題のつなぎや録画の効果(速度・画調)を変えるとき、ワイプ(喋るキャラクター)を出すとき |
 | `references/audio-internals.md` | `video` が音声の検査で止まったとき、配布先のプレビューでだけ音がおかしいとき、`digest.py` の音声処理に手を入れるとき |
@@ -157,6 +158,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 
 ```bash
 uv run "$SK/scripts/digest.py" plan <会議>           # 3 つのテキストの検査と、尺の見積もり(ビルドの前に必ず)
+uv run "$SK/scripts/digest.py" storyboard <会議>     # スライドがあるとき。音声なしで全スライドを 1 枚に並べる
 uv run "$SK/scripts/digest.py" video <会議>          # 変わった部分だけ作り直して結合
 uv run "$SK/scripts/asr.py" check-narration <会議>   # ナレーションの読みを確認
 uv run "$SK/scripts/asr.py" check-video <会議>       # クリップの切れ目で音が途切れていないか(数秒)

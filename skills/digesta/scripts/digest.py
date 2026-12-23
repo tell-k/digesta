@@ -14,6 +14,7 @@ usage: uv run digest.py <command> <会議のディレクトリ> [options]
   crop       指定秒のフレームから画面共有の領域を自動で検出し、crop の値を出す    秒 ...
   frames     完成動画の確認用に、区切りごとのフレームを 1 枚の一覧にする         [--all]
   plan       episode.yaml / cuts.yaml / narration.md を検査し、ビルド前に尺の見積もりを出す
+  storyboard 音声を作らずに全スライドの完成形を描き、1 枚に並べる(ナレーションの合成とビルドの前の確認用)
   image      digest/grareco.html を描画して output/ に PNG を出す           [--split]
              --split で、章ごとのパネル(.panel / .col)も 16:9 の画像(<名前>_graphic_chN.png。file_names: ja なら _グラレコ_章N.png)に切り出す(Slack にスレッドで貼る用)
   narration  digest/narration.md から音声を合成する                  [--only 名前,名前] [--force]
@@ -41,6 +42,7 @@ from digestlib.narration import ENV_DIRS, cmd_narration, cmd_voices
 from digestlib.chars import cmd_chars, cmd_wipe
 from digestlib.bgm import cmd_bgm
 from digestlib.check import cmd_frames, cmd_plan
+from digestlib.story import cmd_storyboard
 from digestlib.video import cmd_status, cmd_video
 
 
@@ -48,7 +50,7 @@ def main():
     for f in (sys.stdout, sys.stderr):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
         f.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "minutes", "sheet", "grid", "crop", "frames", "plan", "image", "narration", "bgm", "video", "voices", "chars", "wipe", "status", "shot", "figures"])
+    ap.add_argument("cmd", choices=["init", "minutes", "sheet", "grid", "crop", "frames", "plan", "storyboard", "image", "narration", "bgm", "video", "voices", "chars", "wipe", "status", "shot", "figures"])
     ap.add_argument("dir")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--force", action="store_true", help="キャッシュを無視して作り直す")
@@ -61,7 +63,7 @@ def main():
     a = ap.parse_args()
     ep = Ep(a.dir)
     ENV_DIRS[:] = [ep.root, ep.root.parent, Path.cwd()]
-    {"init": cmd_init, "minutes": cmd_minutes, "sheet": cmd_sheet, "grid": cmd_grid, "crop": cmd_crop, "frames": cmd_frames, "plan": cmd_plan, "image": cmd_image, "narration": cmd_narration, "bgm": cmd_bgm,
+    {"init": cmd_init, "minutes": cmd_minutes, "sheet": cmd_sheet, "grid": cmd_grid, "crop": cmd_crop, "frames": cmd_frames, "plan": cmd_plan, "storyboard": cmd_storyboard, "image": cmd_image, "narration": cmd_narration, "bgm": cmd_bgm,
      "video": cmd_video, "voices": cmd_voices, "chars": cmd_chars, "wipe": cmd_wipe, "status": cmd_status, "shot": cmd_shot, "figures": cmd_figures}[a.cmd](ep, a)
 
 

@@ -257,7 +257,7 @@ def html_files(ep, src):
                   for f in files if f.is_file() and f != src)
 
 
-def capture_html(ep, browser, url, fd, d, clock=False, alpha=False):
+def capture_html(ep, browser, url, fd, d, clock=False, alpha=False, still=False):
     pg = new_page(browser, *(ep.size if ep.full else (1344, 756)), service_workers="block")
     blocked = []
 
@@ -274,7 +274,7 @@ def capture_html(ep, browser, url, fd, d, clock=False, alpha=False):
             pg.clock.install(time=0)
             pg.clock.pause_at(1000)
         pg.goto(url)
-        capture_seq(ep, pg, fd, d, clock=clock, alpha=alpha)
+        capture_seq(ep, pg, fd, d, clock=clock, alpha=alpha, still=still)
     finally:
         pg.close()
         if blocked:
@@ -292,9 +292,10 @@ def keep_alpha(png):
             im.convert("RGBA").save(png)
 
 
-def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False):
+def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False, still=False):
     """開いたページの CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ fd に撮る。
-    check なら、撮る前に最後の時刻へ進め、図解の崩れ(diagram.js の dgCheck)を一覧で返す"""
+    check なら、撮る前に最後の時刻へ進め、図解の崩れ(diagram.js の dgCheck)を一覧で返す。
+    still なら最後の 1 コマだけを撮る(絵コンテ用)"""
     pg.evaluate("""async () => {
       await document.fonts.ready;
       await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => (im.onload = im.onerror = r))));
@@ -330,10 +331,12 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False):
         pg.evaluate(f"window.__seek({rec * 1000:.0f})")
         issues = pg.evaluate("window.dgCheck ? dgCheck() : []")
     n = max(1, math.ceil(rec * ep.fps))
-    for i in range(n):
+    prev = 0
+    for i in ([n - 1] if still else range(n)):
         ms = i * 1000 / ep.fps
         if clock and i:
-            pg.clock.run_for(round(ms) - round((i - 1) * 1000 / ep.fps))
+            pg.clock.run_for(round(ms) - prev)
+        prev = round(ms)
         pg.evaluate("ms => window.__seek(ms)", ms)
         if seek:
             pg.evaluate("async ms => { await window.SEEK(ms); }", ms)

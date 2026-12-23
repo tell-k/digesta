@@ -49,7 +49,7 @@ argument-hint: "<会議のディレクトリ> [minutes|image|video|all] [--fresh
 
 ```bash
 SK="<この SKILL.md があるフォルダの絶対パス>"   # Claude Code では ${CLAUDE_SKILL_DIR}
-uv run "$SK/scripts/digest.py" <command> <会議> [options]   # init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan
+uv run "$SK/scripts/digest.py" <command> <会議> [options]   # init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard
 uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / show / find / words / full / check-narration / check-video
 ```
 
@@ -124,7 +124,7 @@ uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / sho
 - 会議(定例・打ち合わせ)なら、議事録の決定事項・TODO・結論の出た論点がすべて動画(切り抜きかまとめカード)に入っているかを、カット表を書き終えた時点で突き合わせる。尺より優先する。
 - 揃ったら `digest.py plan <会議>` で 3 つのテキストの誤りと尺の見積もりを確かめる。誤りがあれば直し、尺は見積もりの段階で調整する(ビルドは 1 回 10〜20 分かかる)。
 - `digest.py video <会議>` でビルドする。変わった部分だけを作り直す。初回は 20〜30 分かかるので、バックグラウンドで実行する。
-- 録画がない(文字起こしやメモだけ、または音声だけ)ときも動画は作る。話題を切り抜き(`clips`)の代わりにスライド(`slide` / `slides`)で書き、原稿を `narration.md` の `## t章-話題`(例 `## t1-1`)に書く。中身に形があれば(繰り返し・中心と周り・層・2 軸・手順・比較・数字・経緯・分解)、データを書くだけで描ける図解の型を使う。どれも `references/slides.md`。
+- 録画がない(文字起こしやメモだけ、または音声だけ)ときも動画は作る。話題を切り抜き(`clips`)の代わりにスライド(`slide` / `slides`)で書き、原稿を `narration.md` の `## t章-話題`(例 `## t1-1`)に書く。中身に形があれば(繰り返し・中心と周り・層・2 軸・手順・比較・数字・経緯・分解)、データを書くだけで描ける図解の型を使う。どれも `references/slides.md`。**スライドを書く前に `references/storyline.md` で見出しの列を決め**、書いたら `digest.py storyboard <会議>` で全スライドを 1 枚に並べて見てから、原稿を書いてビルドする。
 - テロップ・ロワーサード・つなぎ・録画の効果・ワイプ(喋るキャラクター)は `references/effects.md`。ワイプのキャラクター画像がまだなければ、`video` の前に `digest.py wipe <会議>` を実行する。
 
 ### 5. 確かめる
@@ -161,6 +161,7 @@ uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / sho
 | `references/minutes-guide.md` | 議事録を作る・直すとき。会議の種類ごとの型、書き方、出力形式 |
 | `references/grareco-guide.md` | 画像を作る・直すとき。部品、イラストの一覧と描き方、収まりの調整 |
 | `references/video-guide.md` | 動画を作る・直すとき。構成、画面の型、3 つのテキストの書き方、設定、検証、よくある直し |
+| `references/storyline.md` | スライドや図解を書く前に。言うことを決める 3 行、言い切りの見出し、図の選び方、絵コンテ |
 | `references/slides.md` | 録画がない話題をスライドや図解で書くとき、`layout: full`(全画面・縦型)のとき |
 | `references/effects.md` | テロップ・ロワーサード・透過 HTML、つなぎと録画の効果、ワイプを使うとき |
 | `references/audio-internals.md` | `video` が音声の検査で止まったとき、配布先でだけ音がおかしいとき |

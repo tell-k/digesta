@@ -305,8 +305,8 @@ digesta/
 └── skills/digesta/
     ├── SKILL.md                 エージェントが読む手順
     ├── scripts/
-    │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan)
-    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / check / video)
+    │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard)
+    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / check / video)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)
     ├── references/
@@ -317,6 +317,7 @@ digesta/
     │   ├── grareco-guide.md     グラレコ画像の作り方(doodle)
     │   ├── styles.md            スタイルの選び方・切り替え方・追加の仕方、business のグラレコの書き方
     │   ├── video-guide.md       ダイジェスト動画の作り方
+    │   ├── storyline.md         スライドの筋の決め方(言い切りの見出し、図の選び方、絵コンテ)
     │   ├── slides.md            録画がない話題のスライドと図解、全画面(layout: full)
     │   ├── effects.md           テロップ・ロワーサード、つなぎと効果、ワイプ
     │   └── audio-internals.md   音声の時刻と配布先での聞こえ方

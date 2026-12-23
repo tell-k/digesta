@@ -307,8 +307,8 @@ digesta/
 └── skills/digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
-    │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan)
-    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / check / video)
+    │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / check / video)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
     │   └── usage.py             Token usage report for a session (Claude Code only)
     ├── references/
@@ -319,6 +319,7 @@ digesta/
     │   ├── grareco-guide.md     How to make the graphic recording (doodle)
     │   ├── styles.md            Choosing, switching and adding styles; business-style graphic recordings
     │   ├── video-guide.md       How to make the digest video
+    │   ├── storyline.md         Planning slides: headline statements, choosing diagrams, the storyboard
     │   ├── slides.md            Slides and diagrams for topics without a recording; full-screen layout
     │   ├── effects.md           Telops and lower thirds, transitions and effects, the wipe
     │   └── audio-internals.md   Audio timestamps and playback on sharing services
