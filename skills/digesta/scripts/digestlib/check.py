@@ -7,6 +7,7 @@ from .common import VIDEO_EXT, die, dur_of, icon_source, run, ts
 from .browser import browser
 from .edit import check_effects, overlays, timeline
 from .slides import DIAGRAM_KINDS, SLIDE_KINDS, slide_name, slide_seg_name, slide_timing, topic_slides
+from .story import check_story, headings
 
 
 def cmd_frames(ep, a):
@@ -184,9 +185,10 @@ def check_icons(ep, episode, cuts):
             for where, name in refs if name not in names]
 
 
-def check_texts(ep):
+def check_texts(ep, narration=True):
     """episode.yaml / cuts.yaml / narration.md の誤りを集める。(エラー一覧, 警告一覧) を返す。
-    ビルドで止まる誤り(YAML が読めない、章番号の不一致)と、できあがりがおかしくなる誤り(字幕が区間の外、原稿の見出し漏れ)を、ビルド前に出す"""
+    ビルドで止まる誤り(YAML が読めない、章番号の不一致)と、できあがりがおかしくなる誤り(字幕が区間の外、原稿の見出し漏れ)を、ビルド前に出す。
+    narration=False なら原稿を見ない(原稿を書く前の絵コンテ用)"""
     errs, warns = [], []
     def load(name):
         f = ep.digest / name
@@ -328,7 +330,7 @@ def check_texts(ep):
                             warns.append(f"cuts.yaml: {n}章 字幕「{line[:14]}…」の 1 行が {len(line)} 字(目安 28 字)")
                     if txt.count("\\N") > 1:
                         warns.append(f"cuts.yaml: {n}章 字幕「{txt[:14]}…」が 3 行以上")
-    cards, _ = ep.narration()
+    cards = ep.narration()[0] if narration else {}
     want = (["opening"] if ep.card_on("opening") else []) + [x for i in range(1, len(chapters) + 1) for x in (([f"ch{i}"] if ep.card_on("chapter") else []) + ([f"recap{i}"] if (chapters[i - 1].get("recap") and ep.card_on("recap")) else []))]
     for c in (cuts if isinstance(cuts, list) else []):
         want += [slide_name(int(c.get("chapter", 0)), i, s_) for i, t in enumerate(c.get("topics") or []) if isinstance(t, dict)
@@ -340,12 +342,14 @@ def check_texts(ep):
             for t in c.get("topics") or []:
                 if isinstance(t, dict) and t.get("clips"):
                     errs.append(f"cuts.yaml: {c.get('chapter')}章「{t.get('title')}」に clips がある。layout: full は録画のない話題(slide / slides)だけ")
-    for w in want:
+    for w in want if narration else []:
         if w not in cards:
             warns.append(f"narration.md: 「## {w}」がない(このカードは無音になる)")
     for c in cards:
         if c not in want:
             warns.append(f"narration.md: 「## {c}」に対応するカードがない(読まれない)")
+    if not errs:  # 形の誤りがあると筋は読み取れない
+        warns += check_story(ep, ep.cuts())
     try:
         errs.extend(check_icons(ep, e, cuts))
     except ValueError as exc:
@@ -405,6 +409,9 @@ def cmd_plan(ep, a):
     if e.get("outro") and ep.card_on("outro"):
         d, how = card_len("outro", 3.0); add("outro", d, how)
     print("\n".join(rows))
+    if heads := headings(cuts):
+        print("見出しの列(続けて読んで、話が飛ばないか確かめる):")
+        print("\n".join(heads))
     talk = sum(float(r.split()[2].rstrip("s*")) for r in rows if re.fullmatch(r"t\d+(_\d+)?", r.split()[1]))
     print(f"見積もり: 全体 {ts(total)}(本編 {ts(talk)}、カード {ts(total - talk)})。* は音声未生成のため文字数からの推定(±15%)")
     if warns:

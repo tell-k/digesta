@@ -71,16 +71,17 @@ def sub_lines(text, width=28):
     return lines
 
 
-def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None, say=""):
+def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None, say="", still=False):
     """スライドの映像の素を作る。('still', png) / ('seq', フレームのフォルダ) / ('gif', png, gif, (x, y, w, h)) と、内容のハッシュを返す。
     text / shot / image は lib/slide.html の静止画。image の gif は、静止画の #fig の位置に gif を重ねて動かす。
     html は digest/ 以下の HTML を開き、CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ撮る。
     図解(DIAGRAM_KINDS)は lib/slide.html を同じように撮る。lead(声が始まる秒)・voice(声の長さ)・say(ナレーションの原稿)で、
-    原稿に要素の名前が出るころに要素を出す"""
+    原稿に要素の名前が出るころに要素を出す。still なら html と図解も最後の 1 コマだけを撮る(絵コンテ用)"""
     kind = sl.get("kind", "text")
     tag = f"{ch}_{t}" + (f"_{s}" if s is not None else "")
     color = e["chapters"][ch - 1].get("color")
     hs = "#" + f"ch={ch}&topic={t}" + (f"&s={s}" if s is not None else "")
+    where = f"本編 {ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
     if kind == "html":
         src = ep.digest / sl["html"]
         key = sha("html", libkey, sl, color, src.read_bytes(), round(d, 2), ep.fps, ep.full,
@@ -90,7 +91,7 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
-            capture_html(ep, b, src.as_uri() + hs + f"&nd={d:.2f}", fd, d, sl.get("clock", False))
+            capture_html(ep, b, src.as_uri() + hs + f"&nd={d:.2f}", fd, d, sl.get("clock", False), still=still)
             (fd / "done").touch()
             mark(fd / "done", key)
         return ("seq", fd), key
@@ -106,8 +107,8 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
             fd.mkdir()
             pg = new_page(b, *ep.slide_size)
             pg.goto(lib.as_uri() + hs + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}&say={urllib.parse.quote(say)}")
-            for x in capture_seq(ep, pg, fd, d, check=True):
-                print(f"警告: 本編 {ch}-{t + 1}" + (f".{s + 1}" if s is not None else "") + f" の図解({kind}): {x}")
+            for x in capture_seq(ep, pg, fd, d, check=True, still=still):
+                print(f"警告: {where} の図解({kind}): {x}")
             pg.close()
             mark(fd / "done", key)
         return ("seq", fd), key
@@ -119,6 +120,13 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
         sp = new_page(b, *ep.slide_size)
         sp.goto((ep.lib / "slide.html").as_uri() + hs)
         sp.wait_for_function("window.READY === true")
+        # 文字が多いと slide.html が zoom で縮める。読みにくい大きさまで縮んだものと、縮めても入らないものを知らせる
+        zoom, over = sp.evaluate("""() => { const s = document.getElementById('s');
+          return [Math.min(1, ...[...s.querySelectorAll('*')].map((el) => parseFloat(el.style.zoom) || 1)), s.scrollHeight > s.clientHeight + 1]; }""")
+        if over:
+            print(f"警告: {where} のスライド({kind}): 文字を縮めても入りきっていない(箇条を減らす)")
+        elif zoom < 0.8:
+            print(f"警告: {where} のスライド({kind}): 文字を {zoom:.2f} 倍に縮めている(箇条を減らすか、2 枚に分ける)")
         if gif:  # gif は静止画の上に重ねる。#fig の画像の位置と大きさ(object-fit: contain の実寸)を控える
             rect = sp.evaluate("""() => { const im = document.querySelector('#fig'); const r = im.getBoundingClientRect();
               const k = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight); const w = im.naturalWidth * k, h = im.naturalHeight * k;
