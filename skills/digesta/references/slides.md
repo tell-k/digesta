@@ -76,7 +76,7 @@
 - `kind: html` は digest/ 以下の HTML(1344x756)を開き、CSS アニメーション(`document.getAnimations()`)を時刻指定で 1 フレームずつ撮る。時刻 0 がそのスライドの始まり。アニメーションが終わったあとは最後のフレームを止めて流す。無限ループのアニメーションがあると、スライドの長さ全部を撮るので遅い。`#nd=<秒>` にスライドの長さが入る。非同期の準備が要るなら `window.PREPARE`(Promise を返す関数)を定義する。
 - 素材は `digest.py shot <会議> <名前> <URL>`(記事の最初の画面、`digest/media/<名前>.png`)と `digest.py figures <会議> <名前> <URL>`(本文の画像と og:image を `digest/media/<名前>_NN.*` に、番号つき一覧を `<名前>_sheet.jpg` に)で取る。一覧を見て、装飾でない図だけを使う。
 
-## 2. 図解のスライド(cycle / hub / layers / matrix / flow / compare / cards / bars / share / stats / timeline / tree)
+## 2. 図解のスライド(データを書くだけで描ける型)
 
 中身に形があるときは、箇条書き(`text`)や手書きの `html` より先に、データを書くだけで描ける図解の型を使う。要素は、ナレーションの原稿でその名前(`label` や `heading`)が出てくるころに現れ、次の要素の名前が出るまで光る(字幕と同じく、原稿の文字数の割合で時刻を決める)。`slide`(1 枚)にも `slides` の 1 枚にも書ける。色・書体・角丸はスタイルの `slide.html` に、色は章の `color` に合わせる。
 
@@ -94,17 +94,25 @@
 | 1 つの数字で言えること(結果・規模) | `stats` | 大きな数字を 3 つまで並べる |
 | 時の流れ(経緯・振り返り・予定) | `timeline` | 線を左から伸ばしながら出来事が現れる。予定(`plan: true`)は白抜き |
 | 1 つの親から枝分かれする分解(課題の分解・内訳・体制) | `tree` | 親から子へ線が分かれる。子の下に孫を縦に並べる(2 段まで) |
+| 3 つ以上の案を同じ観点で比べる、◎○△ で評価する | `table` | 横の罫線だけの表。行が順に現れる。推す行(`hi`)に薄い面、比べる基準の行(`base`)は灰色、右端に言えること(`so`) |
+| 増減の内訳(前年から今年・今から目標まで) | `waterfall` | 起点から合計まで、増減が階段のように順に現れる |
+| 推移(月ごとの件数など) | `line` | 線が左から引かれる。見てほしい線(`hi`)だけ強調の色。予測(`plan_from` から)は破線 |
+| 時期 × 対象の計画(誰が・何を・いつまで) | `roadmap` | 時期の矢羽根の下に、対象ごとの項目が並ぶ。済みは塗り、予定は破線の枠 |
+| 2 つの数値での位置(費用と効果) | `plot` | 点が順に現れ、狙う範囲(`zone`)が囲まれる。数値がなく 4 つに分けるだけなら `matrix` |
+| 数字と、その理由になる参加者の声 | `voices` | 左に大きな数字、右に声 |
 | 上のどれでもない | `text` か `html` | |
 
-`flow`・`timeline`・`cards` はどれも横一列に並ぶ見た目なので、中身が `cycle`・`hub`・`layers`・`matrix`・`tree` の形なら、そちらを選ぶ。数字が主役なら `bars`・`share`・`stats`。
+`flow`・`timeline`・`cards` はどれも横一列に並ぶ見た目なので、中身が `cycle`・`hub`・`layers`・`matrix`・`tree` の形なら、そちらを選ぶ。数字が主役なら `bars`・`share`・`stats`・`waterfall`・`line`。
 
 - 同じ話題で同じ型を続けない。同じ動画でも、中身に合う別の型があればそちらを選ぶ。
-- 強調は 1 つの図に 1 つまで。`matrix` の `pick`、`bars`・`share` の `hi`、`compare` の `tone: good` は 1 つだけ(2 つ以上は `plan` が誤りにする)。文中の `<mark>` も、1 枚に 1〜2 か所にとどめる。
+- 強調は 1 つの図に 1 つまで。`matrix` の `pick`、`bars`・`share`・`table`・`waterfall`・`line`・`roadmap`・`plot` の `hi`、`compare` の `tone: good` は 1 つだけ(2 つ以上は `plan` が誤りにする)。文中の `<mark>` も、1 枚に 1〜2 か所にとどめる。
 - ナレーションは図の要素と同じ順に、要素の名前をそのまま使って説明する(`hub` は中心から、`layers` は上の層から、`matrix` は左上・右上・左下・右下の順、`tree` は親から)。名前が原稿に出ない要素は、前後の要素の間の時刻で現れる。半分以上の名前が原稿に出なければ、声の長さを要素の数で等分する。順が違うと、話している要素と光る要素がずれる。
 - 前置きで名前を並べる文(「注文から発送までの流れです」)は、ほかに名前が出てくる場所があれば数えない。要素ごとの説明で、もう一度名前を言う。
 - `matrix` で勧める升があれば、最後に升の名前で言う(「左上」のような位置では言わない)。そこで升が強調される。
+- 済んだこと・実績は塗りと実線、予定・予測は破線の枠と破線で描き分ける(`plan: true`、`line` の `plan_from`、`roadmap` の `done`)。予測を実績のように見せない。
+- 比べる物差しは 1 つの図に 1 つ。`bars` は目標線(`target`)か 2 本の差(`diff`)のどちらか、`waterfall`・`line` は `target`。
 - `icon` はイラストの名前(スタイルの `pict.js` などと `digest/icons.js` にあるもの)。省いてよい。未登録の名前は `plan` が止める。
-- `note` を書くと図の下に小さく出る。グラフ(`bars`・`share`・`stats`)は、数字の出どころと時点を `note` に書く(例 `出典 サポート窓口の集計(2026年11月)`)。数字は素材で確かめたものだけを使い、形を整えるために作ったり丸めたりしない。
+- `note` を書くと図の下に小さく出る。数字の図(`bars`・`share`・`stats`・`table`・`waterfall`・`line`・`plot`・`voices`)は、数字の出どころと時点を `note` に書く(例 `出典 サポート窓口の集計(2026年11月)`)。数字は素材で確かめたものだけを使い、形を整えるために作ったり丸めたりしない。
 
 ```yaml
         - kind: cycle                    # 繰り返す流れ。要素は 3〜6 個(label 7 字、detail 12 字まで)
@@ -151,9 +159,11 @@
         - kind: bars                     # 横棒。2〜8 個、上から値の大きい順(順に意味があるならその順)
           unit: 件                        # 値のあとに付ける単位(任意)
           note: 出典 サポート窓口の集計(2026年11月)
+          target: {label: 目標, value: 40}   # 任意。目標の線
+          # diff: {from: 請求, to: ログイン}  # 任意。2 本の差の札(差は計算する。「1.2倍」のように変えるなら text に書く)
           bars:
             - {label: ログイン, value: 46, hi: true}   # value は数。表示を変えるなら text: 46件(前月比 +8)
-            - {label: 請求, value: 38}
+            - {label: 請求, value: 38}               # 見込みの値なら plan: true(破線の枠)
         - kind: share                    # 全体の中の割合。2〜5 個。割合は value の合計から計算する(text で上書きできる)
           share:
             - {label: スマホ, value: 62, hi: true}
@@ -173,8 +183,60 @@
             icon: warning
             children:
               - {label: 価格, icon: money, children: [{label: 値上げ}, {label: 他社が安い}]}
-              - {label: サポート, icon: chat, children: [{label: 返事が遅い}]}
+              - {label: サポート, icon: chat, children: [{label: 返事が遅い}], action: 当番を決める}   # action: 打ち手(任意、12 字まで)。下にそろえて出る
+        - kind: table                    # 比較の表。列は 5 個まで、行は 2〜6 個。cells は columns と同じ数(値がなければ —)
+          note: 出典 サポート窓口の試算(2026年11月)   # ◎○△× を使うなら、ここに印の意味を書く
+          table:
+            columns: [初期費用, 年間費用, 減らせる時間]
+            so: 言えること                 # 任意。右端の列の見出し。行ごとの so(12 字まで)に、その行から言えることを書く
+            rows:
+              - {label: 現状のまま, cells: [0円, 0円, —], so: 繁忙期に遅れる, base: true}   # base: 比べる基準
+              - {label: 人員を増やす, cells: [40万円, 480万円, 月80時間], so: 費用が毎年続く}
+              - {label: FAQを整える, cells: [120万円, 60万円, 月110時間], so: 費用あたりで最大, hi: true}
+        - kind: waterfall                # 増減の内訳。3〜8 個(label 7 字まで)。最初が起点、total: true がそこまでの合計
+          unit: 時間
+          target: {label: 目標, value: 130}   # 任意
+          waterfall:
+            - {label: 今の時間, value: 240}
+            - {label: FAQの整備, value: -70, hi: true}
+            - {label: 定型文, value: -50}
+            - {label: 来期, total: true, value: 120, plan: true}   # 合計は計算する。value を書くと、合わないとき plan が誤りにする
+        - kind: line                     # 推移。線は 4 本まで、x は 12 個まで。縦軸は 0 から(min で変えられる)
+          unit: 件
+          line:
+            x: [8月, 9月, 10月, 11月, 12月]
+            plan_from: 11月               # 任意。この時期からは予測(破線)
+            span: {label: FAQの公開, from: 8月, to: 9月}   # 任意。出来事の期間に薄い帯
+            target: {label: 目標, value: 300}              # 任意
+            series:
+              - {label: ログイン, values: [530, 430, 370, 330, 290], hi: true}
+              - {label: 解約, values: [null, 88, 92, 90, 90]}   # 値がない時期は null(0 と書かない)
+        - kind: roadmap                  # 計画。行は 1〜6 個。同じ行の項目は時期を重ねない(label は 1 時期の幅で 6 字まで)
+          roadmap:
+            periods: [12月, 1月, 2月, 3月]
+            now: 1月                      # 任意。今の時期
+            rows:
+              - {label: FAQ, items: [{label: 質問を選ぶ, from: 12月, done: true}, {label: 公開, from: 1月, to: 2月, hi: true}]}
+              - {label: 定型文, items: [{label: 文を直す, from: 1月, to: 3月}]}
+        - kind: plot                     # 2 つの数値での位置。点は 2〜8 個。軸は 0 から(min・max で変えられる)
+          plot:
+            x: {label: 1年目の費用, unit: 万円}
+            y: {label: 減らせる時間, unit: 時間/月}
+            zone: {label: 狙う範囲, x: [0, 300], y: [100, 160]}   # 任意
+            points:
+              - {label: 人員を増やす, x: 520, y: 80}
+              - {label: FAQを整える, x: 180, y: 110, hi: true}
+        - kind: voices                   # 数字と声。数字は 1〜2 個、声は 1〜3 個(text 30 字まで)
+          note: 出典 利用者アンケート(n=48)
+          voices:
+            stats: [{value: 62%, label: 満足, note: 前回 48%}]
+            quotes:
+              - {text: 電話を待たずに自分で直せた, who: 利用者(営業)}
+              - {text: 何と検索すれば出てくるのか分からない, who: 利用者(経理), tone: bad, key: 検索}   # tone: bad は灰色。key: 原稿でこの言葉が出たときに現れる
 ```
+
+- `voices` の声は、素材にある発言だけを使う。整えてよいのは言いよどみと語尾まで。良い声だけを並べず、課題の声があれば入れる。誰の声か分からなければ `who` を省く。
+- `table` の `so` と ◎○△ は判断なので、会議で出た評価だけを書く。書き手が採点しない。
 
 - `video` は図解を撮るときに、全部の要素が出た最後の形を測り、箱から文字があふれている・図が枠からはみ出している・箱どうしが重なっている、のどれかがあれば「警告: 本編 1-2.3 の図解(hub): …」と出す。警告が出たら文を短くするか要素を減らし、`frames` でも目で見る。
 
