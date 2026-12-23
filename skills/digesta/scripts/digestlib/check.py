@@ -72,6 +72,10 @@ def check_diagram(sl):
     def one_pick(xs, name, flag):
         if sum(bool(x.get(flag)) for x in xs) > 1:
             errs.append(f"{name} の {flag} は 1 つまで(強調は 1 つの図に 1 つ)")
+    num = lambda x: float(str(x).replace(",", ""))
+    def check_target(t, name):
+        if t is not None and (not isinstance(t, dict) or not is_text(t.get("label")) or not is_num(t.get("value"))):
+            errs.append(f"{name} には label(例 目標)と value(数)を書く")
     if kind == "cycle":
         items(sl.get("cycle"), "cycle", 3, 6)
     elif kind == "hub":
@@ -118,6 +122,13 @@ def check_diagram(sl):
             if not is_num(x.get("value")):
                 errs.append(f"{kind} の {i + 1} 個目の value が数でない(表示を変えたいなら text に書く)")
         one_pick(xs, kind, "hi")
+        if kind == "bars":
+            check_target(sl.get("target"), "target")
+            df = sl.get("diff")
+            if df is not None and (not isinstance(df, dict) or not {str(df.get("from")), str(df.get("to"))} <= {str(x.get("label")) for x in xs} or df.get("from") == df.get("to")):
+                errs.append("diff の from と to には、bars の違う 2 本の label を書く")
+            if df and sl.get("target"):
+                warns.append("target と diff の両方がある(比べる物差しは 1 つの図に 1 つ)")
     elif kind == "stats":
         for i, x in enumerate(items(sl.get("stats"), "stats", 1, 3, text=("note",))):
             if not is_text(x.get("value")):
@@ -131,11 +142,113 @@ def check_diagram(sl):
         if not isinstance(t, dict) or not is_text(t.get("label")):
             errs.append("tree に label(親の名前)がない")
         else:
-            for i, k in enumerate(items(t.get("children"), "tree.children", 2, 4)):
+            for i, k in enumerate(items(t.get("children"), "tree.children", 2, 4, text=("detail", "action"))):
                 if k.get("children") is not None:
                     items(k["children"], f"tree.children の {i + 1} 個目の children", 1, 3)
                     if any(isinstance(g, dict) and g.get("children") for g in k["children"] if isinstance(k["children"], list)):
                         errs.append("tree は 2 段まで(孫の下に children を書けない)")
+    elif kind == "table":
+        t = sl.get("table") if isinstance(sl.get("table"), dict) else {}
+        cols = t.get("columns")
+        if not isinstance(cols, list) or not cols or not all(is_text(c) for c in cols):
+            errs.append("table に columns(列の見出しのリスト)がない"); cols = []
+        elif len(cols) > 5:
+            warns.append(f"table の列が {len(cols)} 個(目安 5 個まで)")
+        rows = items(t.get("rows"), "table.rows", 2, 6, text=("so",))
+        for i, r in enumerate(rows):
+            if not isinstance(r.get("cells"), list) or len(r["cells"]) != len(cols):
+                errs.append(f"table.rows の {i + 1} 個目の cells が、columns と同じ {len(cols)} 個のリストになっていない")
+            elif not all(c is None or is_text(c) for c in r["cells"]):
+                errs.append(f"table.rows の {i + 1} 個目の cells に文字列でない項目がある(「: 」を含むなら引用符で囲む)")
+        one_pick(rows, "table.rows", "hi")
+        if any(r.get("so") for r in rows) and not is_text(t.get("so")):
+            warns.append("table.so(右端の列の見出し。例 言えること)がない")
+        if any(str(c).strip() in "◎○△×" for r in rows for c in (r.get("cells") or []) if c) and not any(m in str(sl.get("note")) for m in "◎○△×"):
+            warns.append("table に ◎○△× があるが、note に印の意味がない(例 ◎ 1か月以内に効果が出る)")
+    elif kind == "waterfall":
+        xs = items(sl.get("waterfall"), "waterfall", 3, 8, text=("text",))
+        total = 0
+        for i, x in enumerate(xs):
+            v = x.get("value")
+            if v is not None and not is_num(v) or v is None and (i == 0 or not x.get("total")):
+                errs.append(f"waterfall の {i + 1} 個目の value が数でない"); break
+            if i and x.get("total"):
+                if v is not None and abs(num(v) - total) > 1e-6:
+                    errs.append(f"waterfall の {i + 1} 個目「{x.get('label')}」の value が {v} だが、ここまでの増減を足すと {total:g} になる(素材で確かめる)")
+            else:
+                total += num(v)
+            if total < 0:
+                errs.append(f"waterfall の {i + 1} 個目で合計が 0 を下回る(この型では描けない)"); break
+        one_pick(xs, "waterfall", "hi"); check_target(sl.get("target"), "target")
+    elif kind == "line":
+        ln = sl.get("line") if isinstance(sl.get("line"), dict) else {}
+        x = ln.get("x")
+        if not isinstance(x, list) or not 2 <= len(x) <= 24 or not all(is_text(v) for v in x):
+            errs.append("line に x(時期のリスト。2〜24 個)がない"); x = []
+        elif len(x) > 12:
+            warns.append(f"line の x が {len(x)} 個(目安 12 個まで。横の文字が重なる)")
+        ss = items(ln.get("series"), "line.series", 1, 4, text=())
+        for i, s in enumerate(ss):
+            v = s.get("values")
+            if not isinstance(v, list) or len(v) != len(x) or not all(n is None or is_num(n) for n in v) or all(n is None for n in v):
+                errs.append(f"line.series の {i + 1} 個目の values が、x と同じ {len(x)} 個の数のリストになっていない(ない値は null)")
+            elif ln.get("min") is not None and is_num(ln["min"]) and any(num(n) < num(ln["min"]) for n in v if n is not None) or ln.get("min") is None and any(num(n) < 0 for n in v if n is not None):
+                errs.append(f"line.series の {i + 1} 個目に、縦軸の下端(line.min。既定 0)より小さい値がある")
+        one_pick(ss, "line.series", "hi"); check_target(ln.get("target"), "line.target")
+        names, sp = [str(v) for v in x], ln.get("span")
+        if ln.get("min") is not None and not is_num(ln["min"]):
+            errs.append("line.min が数でない")
+        if ln.get("plan_from") is not None and str(ln["plan_from"]) not in names:
+            errs.append(f"line.plan_from の「{ln['plan_from']}」が x にない")
+        if sp is not None and (not isinstance(sp, dict) or not is_text(sp.get("label")) or str(sp.get("from")) not in names or str(sp.get("to")) not in names or names.index(str(sp["from"])) >= names.index(str(sp["to"]))):
+            errs.append("line.span には label と、x にある from・to(from が先)を書く")
+    elif kind == "roadmap":
+        r = sl.get("roadmap") if isinstance(sl.get("roadmap"), dict) else {}
+        ps = [str(p) for p in r["periods"]] if isinstance(r.get("periods"), list) else []
+        if not 2 <= len(ps) <= 12 or len(set(ps)) != len(ps):
+            errs.append("roadmap.periods は、重ならない時期の名前を 2〜12 個")
+        if r.get("now") is not None and str(r["now"]) not in ps:
+            errs.append(f"roadmap.now の「{r['now']}」が periods にない")
+        rows, picks = items(r.get("rows"), "roadmap.rows", 1, 6), []
+        for i, row in enumerate(rows):
+            used = set()
+            its = items(row.get("items"), f"roadmap.rows の {i + 1} 個目の items", 1, 6)
+            picks += its
+            for it in its:
+                a, z = str(it.get("from")), str(it.get("to", it.get("from")))
+                if a not in ps or z not in ps or ps.index(a) > ps.index(z):
+                    errs.append(f"roadmap の「{it.get('label')}」の from・to が periods にない(from が先)"); continue
+                cells = set(range(ps.index(a), ps.index(z) + 1))
+                if used & cells:
+                    errs.append(f"roadmap の「{it.get('label')}」が、同じ行の別の項目と時期が重なっている(行を分ける)")
+                used |= cells
+        one_pick(picks, "roadmap の items", "hi")
+    elif kind == "plot":
+        p = sl.get("plot") if isinstance(sl.get("plot"), dict) else {}
+        z, rng = p.get("zone"), {}
+        pts = items(p.get("points"), "plot.points", 2, 8)
+        for ax in ("x", "y"):
+            a = p.get(ax)
+            if not isinstance(a, dict) or not is_text(a.get("label")) or any(a.get(k) is not None and not is_num(a[k]) for k in ("min", "max")):
+                errs.append(f"plot.{ax} に label(軸の名前)がない、または min・max が数でない"); continue
+            if not all(is_num(q.get(ax)) for q in pts):
+                errs.append(f"plot.points の {ax} が数でない項目がある"); continue
+            rng = [num(q[ax]) for q in pts]
+            if z is not None:
+                if not isinstance(z, dict) or not is_text(z.get("label")) or not isinstance(z.get(ax), list) or len(z[ax]) != 2 or not all(is_num(v) for v in z[ax]) or num(z[ax][0]) >= num(z[ax][1]):
+                    errs.append(f"plot.zone には label と、{ax}: [下端, 上端] を書く"); continue
+                rng += [num(v) for v in z[ax]]
+            if min(rng) < num(a.get("min") or 0) or a.get("max") is not None and max(rng) > num(a["max"]):
+                errs.append(f"plot の {ax} に、軸の範囲(min の既定は 0)の外の値がある")
+        one_pick(pts, "plot.points", "hi")
+    elif kind == "voices":
+        v = sl.get("voices") if isinstance(sl.get("voices"), dict) else {}
+        for i, x in enumerate(items(v.get("stats"), "voices.stats", 1, 2, text=("note",))):
+            if not is_text(x.get("value")):
+                errs.append(f"voices.stats の {i + 1} 個目に value(大きく出す数字)がない")
+        for i, x in enumerate(items(v.get("quotes"), "voices.quotes", 1, 3, key="text", text=("who", "key"))):
+            if x.get("tone") not in (None, "good", "bad"):
+                errs.append(f"voices.quotes の {i + 1} 個目の tone は good / bad のどちらか")
     return errs, warns
 
 

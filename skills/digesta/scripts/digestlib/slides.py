@@ -13,7 +13,7 @@ def slide_name(ch, t, s=None):
     return f"t{ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
 
 
-DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix", "flow", "compare", "cards", "bars", "share", "stats", "timeline", "tree")  # 図解のスライド(assets/diagram.js が描く)
+DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix", "flow", "compare", "cards", "bars", "share", "stats", "timeline", "tree", "table", "waterfall", "line", "roadmap", "plot", "voices")  # 図解のスライド(assets/diagram.js が描く)
 SLIDE_KINDS = ("text", "shot", "image", "html", *DIAGRAM_KINDS)
 
 
