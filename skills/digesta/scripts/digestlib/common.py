@@ -331,8 +331,8 @@ class Ep:
 
     # 成果物のファイル名。設定の file_names で切り替える(例: 2026-10-02_digest.mp4 / 2026-10-02_ダイジェスト.mp4)
     FILE_NAMES = {
-        "en": {"minutes": "summary", "image": "graphic", "movie": "digest", "thumb": "thumbnail", "chapter": "ch"},
-        "ja": {"minutes": "要約", "image": "グラレコ", "movie": "ダイジェスト", "thumb": "サムネイル", "chapter": "章"},
+        "en": {"minutes": "summary", "image": "graphic", "movie": "digest", "thumb": "thumbnail", "chapter": "ch", "deck": "deck"},
+        "ja": {"minutes": "要約", "image": "グラレコ", "movie": "ダイジェスト", "thumb": "サムネイル", "chapter": "章", "deck": "資料"},
     }
 
     @property

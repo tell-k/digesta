@@ -269,8 +269,8 @@ def cmd_status(ep, a):
         print("  × 録画: (なし。動画は cuts.yaml の slide で作る)")
     for label, f in [*([("録画", rec)] if rec else []), ("digesta.md", ep.digesta_local), ("minutes.md", ep.digest / "minutes.md"), ("グラレコ HTML", ep.grareco_src),
                      ("episode.yaml", ep.digest / "episode.yaml"), ("cuts.yaml", ep.digest / "cuts.yaml"), ("narration.md", ep.digest / "narration.md"),
-                     ("議事録", ep.doc("minutes", "md") if ep.doc("minutes", "md").exists() else ep.doc("minutes", "docx")), ("画像 4K", ep.image("4k")), ("動画", ep.movie), ("サムネイル", ep.thumb)]:
+                     ("議事録", ep.doc("minutes", "md") if ep.doc("minutes", "md").exists() else ep.doc("minutes", "docx")), ("deck.yaml", ep.digest / "deck.yaml"), ("資料", ep.doc("deck", "pptx")), ("画像 4K", ep.image("4k")), ("動画", ep.movie), ("サムネイル", ep.thumb)]:
         print(f"  {'○' if f.exists() else '×'} {label}: {f.relative_to(ep.root) if f.exists() else '(なし)'}")
-    for src, out, what in [(ep.digest / "minutes.md", ep.doc("minutes", "md"), "議事録"), (ep.grareco_src, ep.image("4k"), "画像"), (ep.digest / "narration.md", ep.movie, "動画"), (ep.digest / "cuts.yaml", ep.movie, "動画"), (ep.digest / "episode.yaml", ep.movie, "動画")]:
+    for src, out, what in [(ep.digest / "minutes.md", ep.doc("minutes", "md"), "議事録"), (ep.digest / "deck.yaml", ep.doc("deck", "pptx"), "資料"), (ep.grareco_src, ep.image("4k"), "画像"), (ep.digest / "narration.md", ep.movie, "動画"), (ep.digest / "cuts.yaml", ep.movie, "動画"), (ep.digest / "episode.yaml", ep.movie, "動画")]:
         if src.exists() and out.exists() and src.stat().st_mtime > out.stat().st_mtime:
             print(f"  ※ {src.name} が{what}より新しい → 作り直しが必要")

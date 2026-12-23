@@ -11,6 +11,8 @@ An [Agent Skill](https://agentskills.io/) that turns a meeting or study-session 
 - **Digest video**: a few minutes of clips in the speakers' own voices, with subtitles, narrated title/recap cards, and background music
   - mp4 (`<name>_digest.mp4`, 1920x1080)
   - Subtitles as SRT / VTT next to the mp4 (`<name>_digest.srt`, `.vtt`), with the same text and timing as the burned-in subtitles, for uploading to YouTube and the like
+- **Slide deck** (on request): a handout with the summary, the evidence for each point, and decisions and action items
+  - A pptx whose text, tables and shapes stay editable in PowerPoint, plus a PDF (`<name>_deck.pptx`, `.pdf`)
 
 > **Note:** digesta is built for Japanese meetings. The skill instructions, the generated minutes, subtitles, narration, and the script messages are in Japanese.
 
@@ -67,6 +69,8 @@ Rebuilding:
 
 - **[pandoc](https://pandoc.org/)** (`brew install pandoc`)
   - Importing docx transcripts (e.g. Gemini notes, Teams transcripts) and exporting minutes as docx
+- **[LibreOffice](https://www.libreoffice.org/)** (`brew install --cask libreoffice`)
+  - PDF output of the slide deck. Without it, only the pptx is written
 - **Docker + [VOICEVOX engine](https://voicevox.hiroshiba.jp/)**
   - Local Japanese narration (`narration: voicevox`; a credit line is required)
   - Install: `docker run -d --name voicevox_digesta -p 127.0.0.1:50021:50021 voicevox/voicevox_engine:cpu-latest`
@@ -137,6 +141,8 @@ Examples:
   - Video only; also used to rebuild after editing the text
 - `/digesta tech-lunch/012 minutes also as docx`
   - Also exports the minutes as docx
+- `/digesta tech-lunch/012 deck`
+  - Slide deck for handing out (pptx and PDF)
 - `/digesta tech-lunch/012 video make the BGM quieter`
   - Describe the change in plain words
 - `/digesta tech-lunch/012 --fresh`
@@ -188,6 +194,7 @@ Without a video recording:
     │   ├── episode.yaml       Text on the video cards                            ← edited by people
     │   ├── cuts.yaml          Video cut list and subtitles                       ← edited by people
     │   ├── narration.md       Narration script                                   ← edited by people
+    │   ├── deck.yaml          Content of the slide deck (on request)             ← edited by people
     │   ├── lib/               Rendering library (generated; do not edit)
     │   └── work/              Intermediate files and caches (safe to delete)
     └── output/                Deliverables
@@ -307,8 +314,8 @@ digesta/
 └── skills/digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
-    │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard)
-    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / check / video)
+    │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
     │   └── usage.py             Token usage report for a session (Claude Code only)
     ├── references/
@@ -321,6 +328,7 @@ digesta/
     │   ├── video-guide.md       How to make the digest video
     │   ├── storyline.md         Planning slides: headline statements, choosing diagrams, the storyboard
     │   ├── slides.md            Slides and diagrams for topics without a recording; full-screen layout
+    │   ├── deck-guide.md        How to make the handout deck (pptx / PDF)
     │   ├── effects.md           Telops and lower thirds, transitions and effects, the wipe
     │   └── audio-internals.md   Audio timestamps and playback on sharing services
     └── assets/
