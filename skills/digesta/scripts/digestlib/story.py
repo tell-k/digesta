@@ -37,19 +37,23 @@ def story_slides(cuts):
 
 
 def check_story(ep, cuts):
-    """スライドの筋の警告を一覧で返す。layout: full は短い言葉を見せる紹介動画なので、見出しの文型は見ない"""
+    """cuts.yaml のスライドの筋の警告。layout: full は短い言葉を見せる紹介動画なので、見出しの文型は見ない"""
+    return check_slides([(f"cuts.yaml: {name}", sl) for name, sl in story_slides(cuts)], heading=not ep.full)
+
+
+def check_slides(slides, heading=True):
+    """[(場所, スライド)] の筋の警告を一覧で返す"""
     warns, run, prev = [], 0, None
-    for name, sl in story_slides(cuts):
+    for where, sl in slides:
         kind = sl.get("kind", "text") if sl else None
         run = run + 1 if kind and kind == prev else 1
         prev = kind
         if not sl:
             continue
-        where = f"cuts.yaml: {name}"
         if run == 3 and kind in ("text", *DIAGRAM_KINDS):
             warns.append(f"{where}: {kind} が 3 枚続いている(中身の形に合う別の型がないか見直す)")
         head = sl.get("heading")
-        if not ep.full and kind in ("text", "image", *DIAGRAM_KINDS):
+        if heading and kind in ("text", "image", "summary", "actions", *DIAGRAM_KINDS):
             if head:
                 warns += [f"{where} の見出し「{plain(head)[:16]}」: {x}" for x in heading_issues(head)]
             elif kind != "image":

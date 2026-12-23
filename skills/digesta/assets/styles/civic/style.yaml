@@ -14,6 +14,7 @@ fonts:
   NotoSansJP-Black.ttf: [notosansjp, Noto Sans JP, 900, "NotoSansJP[wght].ttf"]
 subtitle_font: Noto Sans JP Bold
 accent: "#285847"
+deck_accent: "#0017c1"   # 資料(deck)の主役の色。書かなければ accent
 paper: 0xffffff
 bgm_prompt: >-
   Create a 3-minute instrumental background track for a clear, trustworthy briefing video that explains recent updates.

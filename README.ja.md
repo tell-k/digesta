@@ -11,6 +11,8 @@
 - **ダイジェスト動画**: 発言者本人の声の切り抜きに、字幕、ナレーション付きのカード、BGM を付けた数分の動画
   - mp4(`<名前>_digest.mp4`、1920x1080)
   - 字幕データ SRT / VTT(mp4 と同じ名前の `.srt`、`.vtt`)。焼き込んだ字幕と同じ文と時刻。YouTube などに字幕として上げる用
+- **スライド資料**(頼んだときだけ): 要旨、論点ごとの根拠、決定事項と TODO を並べた、配って読んでもらう資料
+  - 文字・表・図形を PowerPoint でそのまま直せる pptx と、PDF(`<名前>_deck.pptx`、`.pdf`)
 
 スタイル(設定の `style` で切り替え。同じ内容を別のスタイルで出し直せる):
 
@@ -65,6 +67,8 @@
 
 - **[pandoc](https://pandoc.org/)**(`brew install pandoc`)
   - docx の文字起こし(Gemini メモ、Teams の文字起こしなど)の取り込み、議事録の docx 出力
+- **[LibreOffice](https://ja.libreoffice.org/)**(`brew install --cask libreoffice`)
+  - スライド資料の PDF 出力。ないときは pptx だけ作る
 - **Docker と [VOICEVOX エンジン](https://voicevox.hiroshiba.jp/)**
   - ローカルで日本語のナレーションを作る(`narration: voicevox`。クレジット表記が必要)
   - 入れ方: `docker run -d --name voicevox_digesta -p 127.0.0.1:50021:50021 voicevox/voicevox_engine:cpu-latest`
@@ -135,6 +139,8 @@ GEMINI_API_KEY=ここにキー
   - 動画だけ。テキストを直したあとの作り直しもこれ
 - `/digesta tech-lunch/012 minutes docx でも出して`
   - 議事録を docx でも出す
+- `/digesta tech-lunch/012 deck`
+  - 配布用のスライド資料(pptx と PDF)
 - `/digesta tech-lunch/012 video BGM を小さく`
   - 直したい内容を文章で添える
 - `/digesta tech-lunch/012 --fresh`
@@ -186,6 +192,7 @@ GEMINI_API_KEY=ここにキー
     │   ├── episode.yaml       動画のカードの文言                   ← 人が編集する
     │   ├── cuts.yaml          動画のカット表と字幕                 ← 人が編集する
     │   ├── narration.md       動画のナレーション原稿               ← 人が編集する
+    │   ├── deck.yaml          スライド資料の内容(頼んだときだけ)   ← 人が編集する
     │   ├── lib/               描画ライブラリ(自動生成。編集しない)
     │   └── work/              中間ファイルとキャッシュ(消してよい)
     └── output/                成果物
@@ -305,8 +312,8 @@ digesta/
 └── skills/digesta/
     ├── SKILL.md                 エージェントが読む手順
     ├── scripts/
-    │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard)
-    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / check / video)
+    │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck)
+    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)
     ├── references/
@@ -319,6 +326,7 @@ digesta/
     │   ├── video-guide.md       ダイジェスト動画の作り方
     │   ├── storyline.md         スライドの筋の決め方(言い切りの見出し、図の選び方、絵コンテ)
     │   ├── slides.md            録画がない話題のスライドと図解、全画面(layout: full)
+    │   ├── deck-guide.md        配布用のスライド資料(pptx / PDF)の作り方
     │   ├── effects.md           テロップ・ロワーサード、つなぎと効果、ワイプ
     │   └── audio-internals.md   音声の時刻と配布先での聞こえ方
     └── assets/
