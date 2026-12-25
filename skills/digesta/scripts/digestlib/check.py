@@ -161,6 +161,8 @@ def check_diagram(sl):
             elif not all(c is None or is_text(c) for c in r["cells"]):
                 errs.append(f"table.rows の {i + 1} 個目の cells に文字列でない項目がある(「: 」を含むなら引用符で囲む)")
         one_pick(rows, "table.rows", "hi")
+        if t.get("heat") and not any(is_num(re.sub(r"[^0-9.,\-]", "", str(c))) for r in rows for c in (r.get("cells") or [])):
+            errs.append("table.heat は数の升がある表で使う")
         if any(r.get("so") for r in rows) and not is_text(t.get("so")):
             warns.append("table.so(右端の列の見出し。例 言えること)がない")
         if any(str(c).strip() in "◎○△×" for r in rows for c in (r.get("cells") or []) if c) and not any(m in str(sl.get("note")) for m in "◎○△×"):
@@ -202,6 +204,15 @@ def check_diagram(sl):
             errs.append(f"line.plan_from の「{ln['plan_from']}」が x にない")
         if sp is not None and (not isinstance(sp, dict) or not is_text(sp.get("label")) or str(sp.get("from")) not in names or str(sp.get("to")) not in names or names.index(str(sp["from"])) >= names.index(str(sp["to"]))):
             errs.append("line.span には label と、x にある from・to(from が先)を書く")
+        co = ln.get("callout")
+        if co is not None:
+            target = [s for s in ss if isinstance(co, dict) and str(s.get("label")) == str(co.get("series"))] or [s for s in ss if s.get("hi")] or ss
+            if not isinstance(co, dict) or not is_text(co.get("text")) or str(co.get("x")) not in names:
+                errs.append("line.callout には text(24 字まで)と、x にある時期の x を書く")
+            elif co.get("series") is not None and str(co["series"]) not in [str(s.get("label")) for s in ss]:
+                errs.append(f"line.callout.series の「{co['series']}」が series にない")
+            elif target and isinstance(target[0].get("values"), list) and len(target[0]["values"]) == len(x) and target[0]["values"][names.index(str(co["x"]))] is None:
+                errs.append("line.callout が指す時期に値がない")
     elif kind == "roadmap":
         r = sl.get("roadmap") if isinstance(sl.get("roadmap"), dict) else {}
         ps = [str(p) for p in r["periods"]] if isinstance(r.get("periods"), list) else []
@@ -241,6 +252,17 @@ def check_diagram(sl):
             if min(rng) < num(a.get("min") or 0) or a.get("max") is not None and max(rng) > num(a["max"]):
                 errs.append(f"plot の {ax} に、軸の範囲(min の既定は 0)の外の値がある")
         one_pick(pts, "plot.points", "hi")
+        if any(q.get("size") is not None for q in pts):
+            if not all(is_num(q.get("size")) and num(q["size"]) > 0 for q in pts):
+                errs.append("plot.points の size は、書くなら全部の点に正の数で書く")
+            elif "円" not in str(sl.get("note")):
+                warns.append("plot に size があるが、note に円の大きさの意味がない(例 円の大きさは売上高)")
+        sp = p.get("split")
+        if sp is not None:
+            if not isinstance(sp, dict) or not is_num(sp.get("x")) or not is_num(sp.get("y")):
+                errs.append("plot.split には x と y(分ける位置の数)を書く")
+            elif sp.get("names") is not None and (not isinstance(sp["names"], list) or len(sp["names"]) != 4 or not all(is_text(q) for q in sp["names"])):
+                errs.append("plot.split.names はちょうど 4 個(左上・右上・左下・右下の順)")
     elif kind == "voices":
         v = sl.get("voices") if isinstance(sl.get("voices"), dict) else {}
         for i, x in enumerate(items(v.get("stats"), "voices.stats", 1, 2, text=("note",))):
@@ -249,6 +271,100 @@ def check_diagram(sl):
         for i, x in enumerate(items(v.get("quotes"), "voices.quotes", 1, 3, key="text", text=("who", "key"))):
             if x.get("tone") not in (None, "good", "bad"):
                 errs.append(f"voices.quotes の {i + 1} 個目の tone は good / bad のどちらか")
+    elif kind == "board":
+        b = sl.get("board") if isinstance(sl.get("board"), dict) else {}
+        cells = items(b.get("cells"), "board.cells", 2, 9)
+        want = {"canvas": 9, "forces": 5}
+        if b.get("layout") not in (None, *want):
+            errs.append("board.layout は canvas / forces のどちらか(省くと数に合わせた升目)")
+        elif b.get("layout") and len(cells) != want[b["layout"]]:
+            errs.append(f"board の {b['layout']} は cells がちょうど {want[b['layout']]} 個")
+        elif not b.get("layout") and len(cells) > 6:
+            warns.append(f"board.cells が {len(cells)} 個(layout なしは 6 個まで)")
+        for i, c in enumerate(cells):
+            if c.get("items") is not None and (not isinstance(c["items"], list) or not all(is_text(q) for q in c["items"])):
+                errs.append(f"board.cells の {i + 1} 個目の items が文字列のリストになっていない")
+        one_pick(cells, "board.cells", "hi")
+    elif kind == "funnel":
+        xs = items(sl.get("funnel"), "funnel", 3, 6, text=("detail", "text"))
+        if not all(is_num(x.get("value")) and num(x["value"]) >= 0 for x in xs):
+            errs.append("funnel の value は 0 以上の数で書く")
+        elif any(num(a["value"]) < num(b["value"]) for a, b in zip(xs, xs[1:])):
+            errs.append("funnel の value が途中で増えている(上から減っていく量だけを描ける)")
+        one_pick(xs, "funnel", "hi")
+    elif kind == "stack":
+        st = sl.get("stack") if isinstance(sl.get("stack"), dict) else {}
+        names = st.get("series")
+        if not isinstance(names, list) or not names or not all(is_text(q) for q in names) or len({str(q) for q in names}) != len(names):
+            errs.append("stack に series(積む項目の、重ならない名前のリスト)がない"); names = []
+        elif len(names) > 5:
+            warns.append(f"stack の series が {len(names)} 個(目安 5 個まで。残りは「その他」にまとめる)")
+        if st.get("hi") is not None and str(st["hi"]) not in [str(q) for q in names]:
+            errs.append(f"stack.hi の「{st['hi']}」が series にない")
+        bs = items(st.get("bars"), "stack.bars", 2, 8)
+        for i, b in enumerate(bs):
+            v = b.get("values")
+            if not isinstance(v, list) or len(v) != len(names) or not all(q is None or is_num(q) and num(q) >= 0 for q in v):
+                errs.append(f"stack.bars の {i + 1} 個目の values が、series と同じ {len(names)} 個の 0 以上の数のリストになっていない")
+        if any(b.get("width") is not None for b in bs) and not all(is_num(b.get("width")) and num(b["width"]) > 0 for b in bs):
+            errs.append("stack.bars の width は、書くなら全部の棒に正の数で書く")
+    elif kind == "combo":
+        c = sl.get("combo") if isinstance(sl.get("combo"), dict) else {}
+        names = [str(q) for q in c["x"]] if isinstance(c.get("x"), list) else []
+        if not 2 <= len(names) <= 12 or len(set(names)) != len(names):
+            errs.append("combo.x は、重ならない名前を 2〜12 個")
+        for k in ("bars", "line"):
+            q = c.get(k) if isinstance(c.get(k), dict) else {}
+            v = q.get("values")
+            if not is_text(q.get("label")) or not isinstance(v, list) or len(v) != len(names) or not all(is_num(n) and num(n) >= 0 if k == "bars" else n is None or is_num(n) for n in v) or all(n is None for n in v):
+                errs.append(f"combo.{k} には label と、x と同じ {len(names)} 個の数の values を書く" + ("(0 以上)" if k == "bars" else "(ない値は null)"))
+        for k in ("hi", "plan_from"):
+            if c.get(k) is not None and str(c[k]) not in names:
+                errs.append(f"combo.{k} の「{c[k]}」が x にない")
+    elif kind == "tornado":
+        t = sl.get("tornado") if isinstance(sl.get("tornado"), dict) else {}
+        if not isinstance(t.get("base"), dict):
+            errs.append("tornado に base(基準の結果の label と value)がない")
+        check_target(t.get("base"), "tornado.base")
+        xs = items(t.get("items"), "tornado.items", 2, 7)
+        if not all(is_num(x.get(k)) for x in xs for k in ("low", "high")):
+            errs.append("tornado.items の low と high には、前提を動かしたときの結果の数を書く")
+        elif not errs:
+            base, w = num(t["base"]["value"]), [abs(num(x["high"]) - num(x["low"])) for x in xs]
+            if any(not min(num(x["low"]), num(x["high"])) <= base <= max(num(x["low"]), num(x["high"])) for x in xs):
+                errs.append("tornado.items に、low と high の間に基準の値(base)が入らない項目がある")
+            if w != sorted(w, reverse=True):
+                warns.append("tornado.items が、振れ幅の大きい順に並んでいない")
+        one_pick(xs, "tornado.items", "hi")
+    elif kind == "lanes":
+        l = sl.get("lanes") if isinstance(sl.get("lanes"), dict) else {}
+        names = l.get("lanes")
+        if not isinstance(names, list) or not 2 <= len(names) <= 5 or not all(is_text(q) for q in names):
+            errs.append("lanes.lanes は、担当の名前を 2〜5 個"); names = []
+        ss = items(l.get("steps"), "lanes.steps", 3, 7)
+        for s in ss:
+            if names and str(s.get("lane")) not in [str(q) for q in names]:
+                errs.append(f"lanes.steps の「{s.get('label')}」の lane が lanes.lanes にない")
+        one_pick(ss, "lanes.steps", "hi")
+    elif kind == "branch":
+        b = sl.get("branch") if isinstance(sl.get("branch"), dict) else {}
+        if not is_text(b.get("question")):
+            errs.append("branch に question(何を判断するか)がない")
+        os = items(b.get("options"), "branch.options", 2, 4, text=("detail", "when"))
+        if not all(is_text(o.get("when")) for o in os):
+            errs.append("branch.options に when(その行き先になる条件)がない項目がある(はい・いいえは引用符で囲む)")
+        one_pick(os, "branch.options", "hi")
+    elif kind == "marks":
+        m = sl.get("marks") if isinstance(sl.get("marks"), dict) else {}
+        if not is_text(m.get("image")):
+            errs.append("marks に image(digest/ からの相対パス)がない")
+        xs = items(m.get("items"), "marks.items", 1, 5)
+        for i, x in enumerate(xs):
+            if not all(isinstance(x.get(k), (int, float)) and not isinstance(x.get(k), bool) for k in "xywh") or min(x["x"], x["y"]) < 0 or min(x["w"], x["h"]) <= 0 or x["x"] + x["w"] > 100 or x["y"] + x["h"] > 100:
+                errs.append(f"marks.items の {i + 1} 個目の x・y・w・h は、画像の左上からの % の数で書く(画像の外に出さない)")
+        one_pick(xs, "marks.items", "hi")
+        if not sl.get("note"):
+            warns.append("marks に note(画像の出典)がない")
     return errs, warns
 
 
@@ -394,6 +510,8 @@ def check_texts(ep, narration=True):
                 if kind in DIAGRAM_KINDS:
                     de, dw = check_diagram(sl)
                     errs += [f"{where}: {x}" for x in de]; warns += [f"{where}: {x}" for x in dw]
+                    if kind == "marks" and not de and not (ep.digest / str(sl["marks"]["image"])).exists():
+                        errs.append(f"{where}: 画像 digest/{sl['marks']['image']} がない")
                 if kind == "html":
                     if not sl.get("html"):
                         errs.append(f"{where}: html に html(digest/ からの相対パス)がない")

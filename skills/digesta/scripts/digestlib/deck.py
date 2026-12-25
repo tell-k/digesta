@@ -10,7 +10,7 @@ from .common import die
 from .slides import DIAGRAM_KINDS
 
 W, H, M = 960, 540, 44  # 16:9 のスライドと左右の余白
-DECK_KINDS = ("text", "summary", "actions", *DIAGRAM_KINDS)
+DECK_KINDS = ("text", "summary", "actions", *(k for k in DIAGRAM_KINDS if k != "marks"))  # marks は画像が要るので、資料では使わない
 FONT = "Meiryo"  # Windows と Office for Mac の両方に入っている
 MIN = 10.5  # 縮めてよい文字の下限
 # 色の名前 → テーマの色。set_theme() が中身を決める
@@ -184,6 +184,8 @@ class Page:
                         etree.SubElement(ln, qn("a:noFill"))
                 if row.get("fill"):  # 塗りは罫線のあとに置く(スキーマの順)
                     cell.fill.solid(); self.color(cell.fill.fore_color, row["fill"])
+                if c in row.get("heat", {}):
+                    cell.fill.solid(); self.color(cell.fill.fore_color, "acc"); cell.fill.fore_color.brightness = round(1 - 0.48 * row["heat"][c], 3)
 
     def bullets(self, x, y, w, h, items, size=16):
         """箇条書き。1 つの文字枠に入れるので、受け取った人が続けて書ける"""
@@ -258,6 +260,11 @@ def d_table(p, s, x, y, w, h):
         c = "sub" if base else "ink"
         rows.append({"fill": "tint" if hi else None, "cells": [(r["label"], "left", True, "acc" if hi else c)] + [(cell(r, i), al[i], hi, "acc" if hi and al[i] == "center" else c) for i in range(len(cols))]
                      + ([(r.get("so") or "", "left", hi, "acc" if hi else c)] if so else [])})
+    if t.get("heat"):  # 数の升を、値の大きさで塗る
+        vals = {(r, c): num(cell(q, c)) for r, q in enumerate(rs) for c in range(len(cols)) if re.search(r"\d", cell(q, c)) and is_num(cell(q, c))}
+        lo, hi_ = min(vals.values()), max(vals.values())
+        for r, row in enumerate(rows[1:]):
+            row["heat"] = {c + 1: (vals[r, c] - lo) / ((hi_ - lo) or 1) for c in range(len(cols)) if (r, c) in vals}
     p.table(x, y, w, h, [1.3] + [1] * len(cols) + ([1.9] if so else []), rows, "比較表")
 
 
@@ -485,6 +492,16 @@ def d_waterfall(p, s, x, y, w, h):
     p.line(x, top + ph, x + pw, top + ph, "ink", 1.75)
 
 
+def spread(ends):
+    """右端の名前 [中心の y, 高さ, …] が重ならないように、上下へ均等に離す"""
+    ends.sort(key=lambda q: q[0])
+    for _ in range(100):
+        for a, b in zip(ends, ends[1:]):
+            over = (a[1] + b[1]) / 2 - (b[0] - a[0])
+            if over > 0:
+                a[0] -= over / 2; b[0] += over / 2
+
+
 def d_line(p, s, x, y, w, h):
     from pptx.enum.dml import MSO_LINE
     from pptx.util import Pt
@@ -529,14 +546,22 @@ def d_line(p, s, x, y, w, h):
         if hi and len(idx) > 1:
             p.box(px(idx[0]) - 8, py(vs[idx[0]]) - 28, 90, 22, fmt(num(vs[idx[0]]), unit), 14, True, "acc", align="left", pad=2)
         ends.append([py(vs[idx[-1]]), 26 if hi else 20, f"{q['label']} {fmt(num(vs[idx[-1]]), unit)}", 16 if hi else 12.5, "acc" if hi else "sub"])
-    ends.sort(key=lambda q: q[0])
-    for _ in range(100):  # 右端の名前が重ならないように、上下へ均等に離す
-        for a, b in zip(ends, ends[1:]):
-            over = (a[1] + b[1]) / 2 - (b[0] - a[0])
-            if over > 0:
-                a[0] -= over / 2; b[0] += over / 2
+    spread(ends)
     for t, eh, text, size, c in ends:
         p.box(x0 + pw + 8, t - eh / 2, 142, eh, text, size, True, c, align="left", pad=2, low=9)
+    if co := ln.get("callout"):  # 吹き出し: 線の通り道に重ならない側へ置く
+        q = next((q for q in ln["series"] if str(q["label"]) == str(co.get("series"))), None) or next((q for q in ln["series"] if q.get("hi")), ln["series"][0])
+        i = xs.index(str(co["x"])); cx, cy = px(i), py(q["values"][i])
+        cw = min(230, em(co["text"]) * 14.6 + 16); ch = text_lines(co["text"], cw - 12, 14) * 18.2 + 8
+        way = [(px(k) + (px(k + 1) - px(k)) * j / 20, py(v) + (py(r["values"][k + 1]) - py(v)) * j / 20) for r in ln["series"] for k, v in enumerate(r["values"][:-1]) if v is not None and r["values"][k + 1] is not None for j in range(21)]
+        first = next((k for k, v in enumerate(q["values"]) if v is not None), 0)
+        if q.get("hi"):
+            way += [(px(first) + d, py(q["values"][first]) - 17) for d in range(0, 70, 10)]
+        cand = [(min(max(cx - cw * k, x0 + 3), x0 + pw - cw - 3), cy - g - ch if up else cy + g, up) for g in (28, 50, 76, 110) for up in (True, False) for k in (0.5, 0.15, 0.85)]
+        bad = lambda c: sum(c[0] - 5 < a < c[0] + cw + 5 and c[1] - 5 < b < c[1] + ch + 5 for a, b in way) + (100 if c[1] < y0 - 12 or c[1] + ch > y0 + ph - 4 else 0)
+        bx, by, up = min(cand, key=bad)
+        p.line(cx, by + ch if up else by, cx, cy - 6 if up else cy + 6, "acc", 2)
+        p.box(bx, by, cw, ch, co["text"], 14, True, fill="paper", line="acc", lw=2, name="吹き出し")
 
 
 def d_roadmap(p, s, x, y, w, h):
@@ -586,7 +611,13 @@ def d_plot(p, s, x, y, w, h):
         p.box(x0 if a == "left" else x0 + pw - 80, y0 + ph + 3, 80, 18, fmt(v), 11, False, "sub", align=a, pad=0)
     for v, t in ((yl, y0 + ph - 16), (yh, y0)):
         p.box(x, t, 48, 18, fmt(v), 11, False, "sub", align="right", pad=0)
-    dots = [(px(q["x"]), py(q["y"]), 11 if q.get("hi") else 8, q) for q in pl["points"]]
+    if sp := pl.get("split"):
+        p.line(px(sp["x"]), y0, px(sp["x"]), y0 + ph, "dark", 1.25, True); p.line(x0, py(sp["y"]), x0 + pw, py(sp["y"]), "dark", 1.25, True)
+        for i, t in enumerate(sp.get("names") or []):
+            tw = em(t) * 13 + 10; tx, ty = x0 + pw - tw - 4 if i % 2 else x0 + 4, y0 + 2 if i < 2 else y0 + ph - 22
+            p.box(tx, ty, tw, 20, t, 12.5, True, "sub", align="left", pad=2); used.append((tx, ty, tx + tw, ty + 20))
+    big = max(num(q.get("size") or 0) for q in pl["points"])
+    dots = [(px(q["x"]), py(q["y"]), max(5, 38 * math.sqrt(num(q["size"]) / big)) if big else 11 if q.get("hi") else 8, q) for q in pl["points"]]
     used += [(a - r, b - r, a + r, b + r) for a, b, r, _ in dots]
     for a, b, r, q in dots:
         hi = bool(q.get("hi"))
@@ -600,6 +631,167 @@ def d_plot(p, s, x, y, w, h):
         p.box(lx, ly, tw, 22, q["label"], 14, True, "acc" if hi else "ink", align="left", pad=2)
         if q.get("detail"):
             p.box(lx, ly + 20, tw, 18, q["detail"], 11.5, False, "sub", align="left", pad=2)
+
+
+def d_board(p, s, x, y, w, h):
+    b = s["board"]; cs, lay = b["cells"], b.get("layout")
+    if lay == "canvas":  # (列の始まり, 幅, 行の始まり, 高さ)。列は 10、行は 27 に分ける
+        spots, nx, ny = [(0, 2, 0, 20), (2, 2, 0, 10), (2, 2, 10, 10), (4, 2, 0, 20), (6, 2, 0, 10), (6, 2, 10, 10), (8, 2, 0, 20), (0, 5, 20, 7), (5, 5, 20, 7)], 10, 27
+    elif lay == "forces":
+        spots, nx, ny = [(1, 1, 1, 1), (1, 1, 0, 1), (0, 1, 1, 1), (2, 1, 1, 1), (1, 1, 2, 1)], 3, 3
+    else:
+        nx = 2 if len(cs) == 4 else min(len(cs), 3); ny = math.ceil(len(cs) / nx)
+        spots = [(i % nx, 1, i // nx, 1) for i in range(len(cs))]
+        if ny == 1:
+            y, h = y + max(0, h - 250) / 2, min(h, 250)
+    gx, gy = (34, 22) if lay == "forces" else (8, 8)
+    ux, uy = (w + gx) / nx, (h + gy) / ny
+    small = lay == "canvas"
+    for i, (c, (a, aw, r, rh)) in enumerate(zip(cs, spots)):
+        cx, cy, cw, ch, hi = x + a * ux, y + r * uy, aw * ux - gx, rh * uy - gy, bool(c.get("hi"))
+        p.box(cx, cy, cw, ch, fill="tint" if hi else "paper", line="acc" if hi else "ln", lw=2 if hi else 1.25)
+        p.box(cx, cy, cw, 4, fill="acc" if hi else "gray")
+        lh = 22 if small else 28
+        p.box(cx, cy + 5, cw, lh, c["label"], 12.5 if small else 16, True, "acc" if hi else "ink", align="left", pad=8)
+        if c.get("items"):
+            p.bullets(cx + 8, cy + 7 + lh, cw - 14, ch - lh - 9, c["items"], 11.5 if small else 14)
+        if lay == "forces" and i:  # まわりの 4 つから中心へ
+            mx, my = cx + cw / 2, cy + ch / 2
+            p.line(*{1: (mx, cy + ch, mx, cy + ch + gy), 2: (cx + cw, my, cx + cw + gx, my), 3: (cx, my, cx - gx, my), 4: (mx, cy, mx, cy - gy)}[i], "acc", 2.25, arrow=True)
+
+
+def poly(p, pts, fill, name=None):
+    from pptx.util import Pt
+    fb = p.s.shapes.build_freeform(Pt(pts[0][0]), Pt(pts[0][1]))
+    fb.add_line_segments([(Pt(a), Pt(b)) for a, b in pts[1:]], close=True)
+    sh = fb.convert_to_shape(); sh.fill.solid(); p.color(sh.fill.fore_color, fill); sh.line.fill.background()
+    if name:
+        sh.name = name
+
+
+def pct(a, b):
+    v = a / b * 100 if b else 0
+    return f"{v:.1f}".rstrip("0").rstrip(".") + "%" if v < 10 else f"{int(v + 0.5)}%"
+
+
+def d_funnel(p, s, x, y, w, h):
+    fs, unit = s["funnel"], s.get("unit"); vs = [num(q["value"]) for q in fs]; n = len(fs)
+    rh = min(72, (h - 10) / n); y0 = y + 10 + (h - 10 - rh * n) / 2
+    lw, vw, rw = w * 0.24, 100, 76
+    span = w - lw - vw - rw - 20; cx = x + lw + 10 + span / 2
+    for i, q in enumerate(fs):
+        t, hi = y0 + i * rh, bool(q.get("hi"))
+        a, b = (max(1, span * v / (vs[0] or 1) / 2) for v in (vs[i], vs[min(i + 1, n - 1)]))
+        p.pair(x, t, lw, rh - 4, q["label"], q.get("detail"), 15, 11.5, align="right")
+        poly(p, [(cx - a, t), (cx + a, t), (cx + b, t + rh - 4), (cx - b, t + rh - 4)], "acc" if hi else "gray", f"段 {q['label']}")
+        p.box(cx + span / 2 + 10, t, vw, rh - 4, q.get("text") or fmt(vs[i], unit), 17, True, "acc" if hi else "ink", align="left", pad=2)
+        if i:
+            p.box(x + w - rw, t - 14, rw, 26, "↓ " + pct(vs[i], vs[i - 1]), 17 if hi else 13, True, "acc" if hi else "sub", pad=0)
+
+
+def d_stack(p, s, x, y, w, h):
+    st, unit = s["stack"], s.get("unit"); names, bs, share = [str(q) for q in st["series"]], st["bars"], bool(st.get("percent"))
+    wide = all(b.get("width") is not None for b in bs); ws = [num(b["width"]) if wide else 1 for b in bs]
+    sums = [sum(num(v or 0) for v in b["values"]) for b in bs]; mx = max(sums) or 1
+    top, pw, ph = y + 24, w - 130, h - 24 - 42
+    rest = [q for q in names if q != str(st.get("hi"))]
+    shade = lambda q: "acc" if q == str(st.get("hi")) else ("dark", "gray", "ln", "tint", "paper")[min(rest.index(q), 4)]
+    at, ends = x, []
+    for i, b in enumerate(bs):
+        cw = pw * ws[i] / sum(ws); bw = cw if wide else cw * 0.64; bx = at if wide else at + cw * 0.18; at += cw
+        t = top + ph
+        for q, v in zip(names, b["values"]):
+            k = num(v or 0) / ((sums[i] or 1) if share else mx); sh = ph * k; t -= sh; c = shade(q)
+            if sh > 0:
+                lab = (f"{int(k * 100 + 0.5)}%" if share else fmt(num(v))) if sh >= 18 and bw > 30 else None
+                p.box(bx, t, bw, sh, lab, 13, True, "paper" if c in ("acc", "dark") else "ink", fill=c, line="dark" if b.get("plan") else "paper" if c != "paper" else "gray", lw=1, dash=bool(b.get("plan")), pad=0, name=f"{b['label']} {q}")
+            if i == len(bs) - 1:
+                ends.append([t + sh / 2, 20, q, c])
+        if not share:
+            p.box(bx - 20, t - 23, bw + 40, 22, fmt(sums[i], unit), 14, True, pad=0)
+        p.pair(at - cw, top + ph + 3, cw, 38, b["label"], b.get("detail") or (fmt(ws[i], st.get("width_unit")) if wide else None), 13, 11, pad=2)
+    p.line(x, top + ph, x + pw, top + ph, "ink", 1.75)
+    spread(ends)
+    for t, eh, q, c in ends:
+        p.box(x + pw + 8, t - 5, 10, 10, fill=c, line="dark", lw=0.5)
+        p.box(x + pw + 21, t - eh / 2, 109, eh, q, 12.5, True, "acc" if c == "acc" else "ink", align="left", pad=2, low=9)
+
+
+def d_combo(p, s, x, y, w, h):
+    c, unit = s["combo"], s.get("unit"); xs, bv, lv = [str(q) for q in c["x"]], [num(v) for v in c["bars"]["values"]], c["line"]["values"]
+    pf = xs.index(str(c["plan_from"])) if c.get("plan_from") is not None else len(xs)
+    real = [num(v) for v in lv if v is not None]; lo, hi, mx = min(real), max(real), max(bv) or 1
+    pw, ph = w - 104, h - 26; cw = pw / len(xs); base = y + ph
+    px, py = lambda i: x + cw * (i + 0.5), lambda v: y + ph * (0.24 - 0.14 * ((num(v) - lo) / (hi - lo) if hi > lo else 0.5))
+    for i, t in enumerate(xs):
+        on, bh = t == str(c.get("hi")), max(1, ph * 0.58 * bv[i] / mx)
+        p.box(x + cw * (i + 0.18), base - bh, cw * 0.64, bh, fill="paper" if i >= pf else "acc" if on else "gray", line=("acc" if on else "dark") if i >= pf else None, dash=True, lw=1.75, name=f"棒 {t}")
+        p.box(x + cw * i, base - bh - 21, cw, 20, fmt(bv[i]), 13, True, "acc" if on else "ink", pad=0)
+        p.box(x + cw * i, base + 4, cw, 20, t, 12, pad=0)
+    for i in range(len(xs) - 1):
+        if lv[i] is not None and lv[i + 1] is not None:
+            p.line(px(i), py(lv[i]), px(i + 1), py(lv[i + 1]), "ink", 2, i + 1 >= pf)
+    for i, v in enumerate(lv):
+        if v is not None:
+            on = xs[i] == str(c.get("hi"))
+            p.box(px(i) - 4, py(v) - 4, 8, 8, fill="paper" if i >= pf else "ink", line="ink", lw=1.75, shape="OVAL")
+            p.box(px(i) - cw / 2, py(v) - 26, cw, 20, fmt(num(v), c["line"].get("unit")), 13, True, "acc" if on else "ink", pad=0)
+    p.line(x, base, x + pw, base, "ink", 1.75)
+    p.box(x + pw + 6, y + ph * 0.17 - 20, 98, 40, c["line"]["label"], 13, True, align="left", pad=2)
+    p.box(x + pw + 6, base - ph * 0.29 - 20, 98, 40, c["bars"]["label"] + (f"({unit})" if unit else ""), 13, True, align="left", pad=2)
+
+
+def d_tornado(p, s, x, y, w, h):
+    t, unit = s["tornado"], s.get("unit"); xs, base = t["items"], num(t["base"]["value"])
+    vs = [num(q[k]) for q in xs for k in ("low", "high")] + [base]; lo, hi = min(vs), max(vs)
+    lw = w * 0.27; x0, span = x + lw + 76, w - lw - 152
+    px = lambda v: x0 + span * ((v - lo) / (hi - lo) if hi > lo else 0.5)
+    rh = min(54, (h - 26) / len(xs)); y0 = y + 26 + (h - 26 - rh * len(xs)) / 2
+    for i, q in enumerate(xs):
+        r, on = y0 + i * rh, bool(q.get("hi")); a, b = sorted((num(q["low"]), num(q["high"])))
+        p.pair(x, r, lw, rh, q["label"], q.get("detail"), 14, 11, align="right", pad=2)
+        p.box(px(a), r + rh * 0.2, max(1, px(b) - px(a)), rh * 0.6, fill="acc" if on else "gray", name=f"幅 {q['label']}")
+        for v, bx, al in ((a, px(a) - 74, "right"), (b, px(b) + 2, "left")):
+            p.box(bx, r + rh / 2 - 11, 72, 22, fmt(v), 13, True, "acc" if on else "ink", align=al, pad=2)
+    p.line(px(base), y0 - 2, px(base), y0 + rh * len(xs), "ink", 1.75)
+    p.box(px(base) - 100, y0 - 24, 200, 20, f"{t['base']['label']} {fmt(base, unit)}", 12.5, True, pad=0)
+
+
+def d_lanes(p, s, x, y, w, h):
+    ls, ss = [str(q) for q in s["lanes"]["lanes"]], s["lanes"]["steps"]
+    lw = 96; rh = min(104, h / len(ls)); y0 = y + (h - rh * len(ls)) / 2; x0, cw = x + lw, (w - lw) / len(ss)
+    for i, q in enumerate(ls):
+        if i % 2 == 0:
+            p.box(x, y0 + i * rh, w, rh, fill="tint", name=f"帯 {q}")
+        p.box(x, y0 + i * rh, lw, rh, q, 15, True, align="left")
+        p.line(x, y0 + (i + 1) * rh, x + w, y0 + (i + 1) * rh, "ln", 1)
+    mid = lambda q: y0 + (ls.index(str(q["lane"])) + 0.5) * rh
+    for i, q in enumerate(ss):
+        on, bx = bool(q.get("hi")), x0 + (i + 0.12) * cw
+        if i:
+            a, b, m = mid(ss[i - 1]), mid(q), x0 + i * cw
+            c, k = ("acc", 2.75) if on else ("dark", 1.75)
+            if a == b:
+                p.line(m - cw * 0.12, a, bx, b, c, k, arrow=True)
+            else:
+                p.line(m - cw * 0.12, a, m, a, c, k); p.line(m, a, m, b, c, k); p.line(m, b, bx, b, c, k, arrow=True)
+        p.pair(bx, mid(q) - rh * 0.36, cw * 0.76, rh * 0.72, q["label"], q.get("detail"), 14, 11, fill="paper", line="acc" if on else "dark", lw=2.5 if on else 1.25, pad=3)
+
+
+def d_branch(p, s, x, y, w, h):
+    b = s["branch"]; os = b["options"]; n = len(os)
+    qw, qh, cy = w * 0.36, min(190, h), y + h / 2
+    p.box(x, cy - qh / 2, qw, qh, fill="tint", line="acc", lw=2, shape="DIAMOND")
+    p.box(x + qw * 0.17, cy - qh * 0.26, qw * 0.66, qh * 0.52, b["question"], 16, True, pad=0)
+    ox, mx, oh = x + w * 0.6, x + w * 0.41, min(84, h / n * 0.84)
+    for i, o in enumerate(os):
+        on, t = bool(o.get("hi")), y + h * (i + 0.5) / n; c, k = ("acc", 2.75) if on else ("dark", 1.75)
+        p.line(x + qw, cy, mx, cy, "dark", 1.75)
+        if abs(t - cy) > 1:
+            p.line(mx, cy, mx, t, c, k)
+        p.line(mx, t, ox, t, c, k, arrow=True)
+        p.box(mx + 4, t - 36, ox - mx - 14, 34, o["when"], 13, True, "acc" if on else "ink", anchor="bottom", pad=0)
+        p.pair(ox, t - oh / 2, w * 0.4, oh, o["label"], o.get("detail"), 16, 12.5, fill="paper", line="acc" if on else "ln", lw=2.5 if on else 1.25, color="acc" if on else "ink", align="left", pad=12)
 
 
 DRAW = {k: globals()[f"d_{k}"] for k in DECK_KINDS}

@@ -13,7 +13,7 @@ def slide_name(ch, t, s=None):
     return f"t{ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
 
 
-DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix", "flow", "compare", "cards", "bars", "share", "stats", "timeline", "tree", "table", "waterfall", "line", "roadmap", "plot", "voices")  # 図解のスライド(assets/diagram.js が描く)
+DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix", "flow", "compare", "cards", "bars", "share", "stats", "timeline", "tree", "table", "waterfall", "line", "roadmap", "plot", "voices", "board", "funnel", "stack", "combo", "tornado", "lanes", "branch", "marks")  # 図解のスライド(assets/diagram.js が描く)
 SLIDE_KINDS = ("text", "shot", "image", "html", *DIAGRAM_KINDS)
 
 
@@ -99,7 +99,7 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
         voice = max(d - lead - 0.6, 1.0) if voice is None else voice
         lib = ep.lib / "slide.html"
         key = sha("diagram", libkey, sl, color, e.get("slide_font"), e.get("slide_paper"), lib.read_bytes(),
-                  round(d, 2), round(lead, 2), round(voice, 2), say, ep.fps)
+                  round(d, 2), round(lead, 2), round(voice, 2), say, ep.fps, *([media_hash(ep, sl["marks"]["image"])] if kind == "marks" else []))
         fd = fdir / f"diagram_{tag}"
         if force or not fresh(fd / "done", key):
             if fd.exists():
