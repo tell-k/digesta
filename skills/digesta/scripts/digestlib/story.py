@@ -4,7 +4,7 @@ import json, re, shutil
 from .common import die
 from .slides import DIAGRAM_KINDS, render_slide, slide_name, slide_timing, topic_slides
 
-DATA_KINDS = ("bars", "share", "stats", "table", "waterfall", "line", "plot", "voices")  # 数字の出どころ(note)が要る型
+DATA_KINDS = ("bars", "share", "stats", "table", "waterfall", "line", "plot", "voices", "funnel", "stack", "combo", "tornado")  # 数字の出どころ(note)が要る型
 TITLE_ONLY = r"(について|に関して|とは|まとめ|おさらい|ふりかえり)$"  # ひらがなで終わる題名
 
 
