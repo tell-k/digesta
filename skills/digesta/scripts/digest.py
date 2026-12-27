@@ -62,6 +62,7 @@ def main():
     ap.add_argument("--step", type=int, default=150, help="sheet: フレーム間隔(秒)")
     ap.add_argument("--all", action="store_true", help="frames: 本編カットの最後のフレームも抜く")
     ap.add_argument("--format", choices=["md", "docx", "both"], help="minutes: 出力形式(省略時は設定の minutes_format)")
+    ap.add_argument("--minutes", type=float, help="plan: 目標の長さ(分)。見積もりとの差と、足す・削る字数の目安を出す")
     a = ap.parse_args()
     ep = Ep(a.dir)
     ENV_DIRS[:] = [ep.root, ep.root.parent, Path.cwd()]

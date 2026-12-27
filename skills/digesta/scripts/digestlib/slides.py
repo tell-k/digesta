@@ -30,11 +30,11 @@ def slide_seg_name(ch, t, s):
     return f"t{ch}{t}" + (f"_{s}" if s is not None else "")
 
 
-def slide_timing(ep, name, narr, first, last):
-    """スライド 1 枚の (声の前の間, 声の長さ, 全体の長さ)。話題の途中のスライドは間を短くする"""
+def slide_timing(ep, name, narr, first, last, sec=None):
+    """スライド 1 枚の (声の前の間, 声の長さ, 全体の長さ)。話題の途中のスライドは間を短くする。sec は声の長さが分かっているとき"""
     wav = ep.work / "narr" / f"{name}.wav"
     text = narr.get(name, "")
-    nd = dur_of(wav) if text and wav.exists() else max(len(text) / 6.2, 4.0)
+    nd = sec or (dur_of(wav) if text and wav.exists() else max(len(text) / ep.cps, 4.0))
     lead, tail = (0.4 if first else 0.25), (0.8 if last else 0.45)
     return lead, nd, lead + nd + tail
 

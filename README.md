@@ -248,6 +248,7 @@ Each file starts with a settings block between `---` lines. Meeting settings ove
 | `narration` | `gemini` / `voicevox` / `say` / `none` | `gemini` | How the narration is made |
 | `voice` | Voice name | `Leda` | Gemini voice |
 | `voice_style` | English text | A bright young narrator | Speaking-style instruction for Gemini |
+| `narration_speed` | 0.5–2.0 | `1.0` | Narration speed (multiplier); the pitch does not change. When you ask for a given length, the script is sized for this speed |
 | `bgm` | `lyria` / `none` / file path | `lyria` | Background music. Paths are relative to the meeting folder |
 | `bgm_gain` | Number | `0.166` | Base BGM level (when nobody is speaking); under speech it ducks automatically until it is barely audible |
 | `bgm_prompt` | English text | Style default | Music prompt for Lyria (doodle: laid-back ukulele, business: calm piano). All are slow with no percussion, so they hold up at 1.5x / 2x playback |

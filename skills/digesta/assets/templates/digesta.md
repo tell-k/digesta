@@ -6,6 +6,7 @@ external_api: ask        # 外部 API(Gemini)にナレーション原稿など�
 minutes_format: md       # 議事録の出力形式: md / docx / both
 narration: gemini        # 動画のナレーション: gemini / voicevox / say / none(external_api が deny なら say になる)
 voice: Leda              # gemini の声
+narration_speed: 1.0     # ナレーションを読む速さ(倍率、0.5〜2.0)。声の高さは変わらない。原稿の量はこの速さで決める
 bgm: lyria               # 動画の BGM: lyria / none / 音声ファイルのパス(external_api が deny なら none になる)
 bgm_gain: 0.166          # BGM の基準音量。大きくするなら 0.25、小さくするなら 0.12 くらい
 clean_audio: true        # 元音声の整音(低域カット・軽いノイズ除去・軽いコンプレッサー)
