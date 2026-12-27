@@ -250,7 +250,7 @@ def cmd_video(ep, a):
 
 def cmd_status(ep, a):
     print("設定:")
-    for k in ("genre", "style", "layout", "topic_title", "size", "external_api", "minutes_format", "narration", "voice", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
+    for k in ("genre", "style", "layout", "topic_title", "size", "external_api", "minutes_format", "narration", "voice", "narration_speed", "bgm", "bgm_gain", "clean_audio", "credit", "output_dir", "file_names"):
         print(f"  {k}: {ep.cfg[k]!r}")
     print(f"  スタイルのフォルダ: {ep.style_dir}")
     print(f"  プロジェクト共通(設定・ルール・用語集): {ep.digesta}" + (f"(用語集 {len(glossary(ep.digesta))} 語)" if ep.digesta.exists() else "(なし)"))

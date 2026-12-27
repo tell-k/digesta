@@ -6,6 +6,7 @@ import yaml
 from .common import VIDEO_EXT, die, dur_of, icon_source, run, ts
 from .browser import browser
 from .edit import check_effects, overlays, timeline
+from .narration import apply_yomi, voice_ready, voice_sec
 from .slides import DIAGRAM_KINDS, SLIDE_KINDS, slide_name, slide_seg_name, slide_timing, topic_slides
 from .story import check_story, headings
 
@@ -598,16 +599,12 @@ def cmd_plan(ep, a):
         print("誤り:", x)
     if errs:
         die(f"{len(errs)} 件の誤りを直してから video を実行する")
-    e, cuts, (cards, _) = ep.episode(), ep.cuts(), ep.narration()
+    e, cuts, (cards, yomi) = ep.episode(), ep.cuts(), ep.narration()
+    # 声の長さは、いまの設定の速さで測る。声がまだない(原稿や声を変えた)ものは文字数から
+    secs = {name: voice_sec(ep, name, apply_yomi(text, yomi)) or len(text) / ep.cps + 0.4 / ep.speed for name, text in cards.items()}
+    ready = {name for name, text in cards.items() if voice_ready(ep, name, apply_yomi(text, yomi))}
     def card_len(name, tail):
-        wav = ep.work / "narr" / f"{name}.wav"
-        if wav.exists():
-            nd, how = dur_of(wav), ""
-        elif name in cards:
-            nd, how = len(cards[name]) / 6.2 + 0.4, "*"  # 日本語の読み上げは 1 秒 6 文字強。音声がまだなければ文字数から
-        else:
-            nd, how = 5.0, "*"
-        return 0.5 + nd + tail + 0.7, how  # 0.5 は声の前の間、0.7 はアニメーションの余り(実測の平均)
+        return 0.5 + secs.get(name, 5.0) + tail + 0.7, "" if name in ready else "*"  # 0.5 は声の前の間、0.7 はアニメーションの余り(実測の平均)
     total, rows = 0.0, []
     def add(name, d, how=""):
         nonlocal total
@@ -624,8 +621,8 @@ def cmd_plan(ep, a):
                 for k, (s_, sl) in enumerate(sls):
                     first, last = k == 0, k == len(sls) - 1
                     nm = slide_name(n, t, s_)
-                    _, _, d = slide_timing(ep, nm, cards, first, last)
-                    how = "" if (ep.work / "narr" / f"{nm}.wav").exists() and nm in cards else "*"
+                    _, _, d = slide_timing(ep, nm, cards, first, last, secs.get(nm))
+                    how = "" if nm in ready else "*"
                     add(slide_seg_name(n, t, s_), d, how + " " + sl.get("kind", "text"))
                 continue
             d = max(off + length for _, _, off, length, _ in timeline(topic))
@@ -645,6 +642,10 @@ def cmd_plan(ep, a):
         print("\n".join(heads))
     talk = sum(float(r.split()[2].rstrip("s*")) for r in rows if re.fullmatch(r"t\d+(_\d+)?", r.split()[1]))
     print(f"見積もり: 全体 {ts(total)}(本編 {ts(talk)}、カード {ts(total - talk)})。* は音声未生成のため文字数からの推定(±15%)")
+    print(f"ナレーション: {ep.speed:g} 倍速、原稿 {sum(map(len, cards.values()))} 字(1 分で約 {ep.cps * 60:.0f} 字)")
+    if a.minutes:
+        gap = a.minutes * 60 - total
+        print(f"目標 {ts(a.minutes * 60)} との差: " + ("ほぼ同じ" if abs(gap) < a.minutes * 60 * 0.05 else f"{ts(abs(gap))} {'短い' if gap > 0 else '長い'}(原稿なら約 {abs(gap) * ep.cps:.0f} 字を{'足す' if gap > 0 else '削る'})"))
     if warns:
         print(f"注意 {len(warns)} 件(上に表示)。誤りはなし。video を実行できる")
     else:

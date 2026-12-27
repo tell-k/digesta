@@ -246,6 +246,7 @@ GEMINI_API_KEY=ここにキー
 | `narration` | `gemini` / `voicevox` / `say` / `none` | `gemini` | 動画のナレーションの作り方 |
 | `voice` | 声の名前 | `Leda` | gemini の声 |
 | `voice_style` | 英文 | 明るい若い女性の語り | gemini への口調の指示 |
+| `narration_speed` | 0.5〜2.0 | `1.0` | ナレーションを読む速さ(倍率)。声の高さは変えない。尺を指定したときは、この速さで読む前提で原稿の量を決める |
 | `bgm` | `lyria` / `none` / ファイルのパス | `lyria` | 動画の BGM。パスは会議のディレクトリからの相対 |
 | `bgm_gain` | 数値 | `0.166` | BGM の基準音量(声がないときの音量)。声がある間は、ほぼ聞こえないところまで自動で下がる |
 | `bgm_prompt` | 英文 | スタイルの既定 | Lyria への曲の指示。doodle はゆったりしたウクレレ、business は静かなピアノ。どれも打楽器なしの遅いテンポ(倍速で再生しても崩れにくい) |

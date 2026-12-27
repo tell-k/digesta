@@ -1,5 +1,5 @@
 """ナレーション(音声合成)と Gemini の呼び出し"""
-import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -165,6 +165,54 @@ def narr_key(ep, text):
     return sha(c["narration"], c["voice"], c["voice_style"], c["gemini_tts_model"], c["voicevox_speaker"], c["say_voice"], text)
 
 
+def voice_files(ep, name, spoken):
+    """(使う音声, その鍵, 合成したままの声, その鍵)。合成したままの声は work/narr_raw/ に残し、速さを変えても合成し直さない"""
+    base = narr_key(ep, spoken)
+    return ep.work / "narr" / f"{name}.wav", base if ep.speed == 1 else sha(base, ep.speed), ep.work / "narr_raw" / f"{name}.wav", base
+
+
+def voice_ready(ep, name, spoken):
+    """声がもうあるか(速さを変えるだけで済む場合も含む)"""
+    dst, key, raw, base = voice_files(ep, name, spoken)
+    return fresh(dst, key) or fresh(dst, base) or fresh(raw, base)
+
+
+def voice_sec(ep, name, spoken):
+    """いまの設定の速さで読んだときの声の長さ(秒)。声がまだなければ None"""
+    dst, key, raw, base = voice_files(ep, name, spoken)
+    if fresh(dst, key):
+        return dur_of(dst)
+    return next((dur_of(f) / ep.speed for f in (raw, dst) if fresh(f, base)), None)
+
+
+def at_speed(src, dst, speed):
+    """声の高さを変えずに、読む速さだけを変える"""
+    if speed == 1:
+        shutil.copyfile(src, dst)
+    else:
+        run(["ffmpeg", "-v", "error", "-y", "-i", src, "-af", f"atempo={speed}", "-c:a", "pcm_s16le", dst])
+
+
+def make_voice(ep, name, spoken, force=False):
+    """使う音声を作り、したことを返す(「合成」「速さ」。何もしなければ空)"""
+    dst, key, raw, base = voice_files(ep, name, spoken)
+    if not force and fresh(dst, key):
+        return ""
+    did = "速さ"
+    for f in (dst, raw):
+        f.parent.mkdir(exist_ok=True)
+    if force or not fresh(raw, base):
+        if not force and fresh(dst, base):
+            shutil.copyfile(dst, raw)  # 等倍で作ってあった声を元にする
+        else:
+            tts(ep, spoken, raw)
+            did = "合成"
+        mark(raw, base)
+    at_speed(raw, dst, ep.speed)
+    mark(dst, key)
+    return did
+
+
 def apply_yomi(text, yomi):
     """長い語から順に読み替える。英字で始まる/終わる語は、前後が英字のとき(単語の途中)は置き換えない(OpenAI の AI など)"""
     for k in sorted(yomi, key=len, reverse=True):
@@ -182,21 +230,19 @@ def cmd_narration(ep, a, quiet=False):
     if ep.cfg["narration"] == "voicevox" and not ep.cfg["credit"]:
         die("VOICEVOX は規約でクレジット表記が必要。digesta.md の設定に credit: ナレーション VOICEVOX:キャラ名 を書く")
     cards, yomi = ep.narration()
-    nd = ep.work / "narr"; nd.mkdir(exist_ok=True)
     only = set(a.only.split(",")) if getattr(a, "only", None) else None
-    made = []
+    made, sped = [], []
     for name, text in cards.items():
         if name == "ending" and not ep.image("1920").exists():
             continue  # グラレコがないと ending カードは入らないので、使わない音声を作らない(Gemini の呼び出しを 1 回減らす)
-        dst, spoken = nd / f"{name}.wav", apply_yomi(text, yomi)
-        key = narr_key(ep, spoken)
         if only and name not in only:
             continue
-        if a.force or not fresh(dst, key):
-            tts(ep, spoken, dst); mark(dst, key); made.append(name)
-            print(f"合成: {name:8s} {dur_of(dst):5.2f}s")
-    if not quiet or made:
-        print(f"ナレーション {len(cards)} 本({ep.cfg['narration']}" + (f" / {ep.cfg['voice']}" if ep.cfg["narration"] == "gemini" else "") + f")。今回合成: {', '.join(made) or 'なし'}")
+        did = make_voice(ep, name, apply_yomi(text, yomi), a.force)
+        if did:
+            (made if did == "合成" else sped).append(name)
+            print(f"{did}: {name:8s} {dur_of(ep.work / 'narr' / f'{name}.wav'):5.2f}s")
+    if not quiet or made or sped:
+        print(f"ナレーション {len(cards)} 本({ep.cfg['narration']}" + (f" / {ep.cfg['voice']}" if ep.cfg["narration"] == "gemini" else "") + f"、{ep.speed:g} 倍速)。今回合成: {', '.join(made) or 'なし'}" + (f"。速さだけ変更: {len(sped)} 本" if sped else ""))
         if made:
             print("読みの確認: uv run asr.py check-narration <dir>(読み間違いがあれば narration --only 名前 --force で作り直す)")
     return cards
@@ -210,5 +256,8 @@ def cmd_voices(ep, a):
     text = apply_yomi(" ".join(list(cards.values())[:2]), yomi)
     out = ep.work / "voice_samples"; out.mkdir(exist_ok=True)
     for v in a.args:
-        tts(ep, text, out / f"{v}.wav", voice=v)
+        raw = out / f"{v}.raw.wav"
+        tts(ep, text, raw, voice=v)
+        at_speed(raw, out / f"{v}.wav", ep.speed)
+        raw.unlink()
         print(f"{v:12s} {dur_of(out / f'{v}.wav'):5.1f}s → {out / f'{v}.wav'}")

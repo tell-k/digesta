@@ -35,6 +35,7 @@ DEFAULTS = {
     "narration": "gemini",  # gemini / voicevox / say / none
     "voice": "Leda",  # gemini の声
     "voice_style": "a young woman in her early twenties narrating a friendly internal recap video in Japanese; bright, cheerful and natural, clear articulation, slightly brisk pace",
+    "narration_speed": 1.0,  # ナレーションを読む速さ(倍率、0.5〜2.0)。声の高さは変えない。録画の切り抜きの声には効かない
     "gemini_tts_model": "gemini-3.8-flash-tts",
     "gemini_asr_model": "gemini-3.8-flash",  # asr.py check-narration の聞き取りに使うモデル
     "image_model": "gemini-3.1-flash-image",  # キャラクター画像の生成に使うモデル
@@ -90,6 +91,8 @@ Style: Sub,{font},56,&H0022262B,&H0022262B,&H00FFFFFF,&H00000000,0,0,0,0,100,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+
+CPS = 6.2  # 日本語の読み上げは、等倍で 1 秒 6 文字強。音声がまだないときの尺の見積もりに使う
 
 
 def die(msg):
@@ -252,6 +255,11 @@ class Ep:
         if self.cfg["file_names"] not in self.FILE_NAMES:
             die(f"file_names は {' / '.join(self.FILE_NAMES)} のどれか(いまは {self.cfg['file_names']!r})")
         self.fps = int(self.cfg["fps"])
+        sp = self.cfg["narration_speed"]
+        if isinstance(sp, bool) or not isinstance(sp, (int, float)) or not 0.5 <= sp <= 2:
+            die(f"narration_speed は 0.5〜2.0 の数(いまは {sp!r})")
+        self.speed = float(sp)
+        self.cps = CPS * self.speed  # この会議のナレーションが 1 秒に読む文字数
         self.style_dirs = style_dirs(self.cfg["styles_path"], self.root.parent)
         self.style_dir = next((d / str(self.cfg["style"]) for d in self.style_dirs if (d / str(self.cfg["style"]) / "style.yaml").exists()), None)
         if not self.style_dir:
