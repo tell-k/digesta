@@ -47,6 +47,30 @@ Rebuilding:
 - Everything is kept as editable text (minutes, narration script, cut list, rules)
 - Edit the text and run the same command again; only the affected parts are rebuilt
 
+## Architecture
+
+![Architecture diagram. The numbers follow the flow from a request to the finished deliverables](docs/img/architecture.svg)
+
+The numbers follow the flow from naming a meeting to getting the minutes, the graphic recording and the video.
+
+| No. | Flow | What happens |
+|---|---|---|
+| 1 | You → agent | Name the meeting folder and what to make (minutes, image, video, slide deck) |
+| 2 | Meeting folder → import | The transcript is converted, and audio and a contact sheet of frames are taken from the recording. Without a transcript, faster-whisper transcribes on your machine |
+| 3 | Import → agent | The agent reads the transcript and looks at the frames |
+| 4 | Agent → source texts | Minutes, graphic recording, cut list, narration script and so on are written to `digest/` |
+| 5 | Source texts → build | `digest.py` builds what you asked for. For a video, it also reads the clips from the recording |
+| 6 | Build ⇄ Gemini API | For videos only: the narration script and the music prompt are sent, audio comes back |
+| 7 | Build → output | Minutes, images, video and slide deck are written to `output/` |
+| 8 | Output → agent | The agent checks figures and names, text in the image, narration readings and clip boundaries, then reports |
+
+Reading the diagram:
+
+- The recording is processed on your machine and is not sent to the Gemini API. The transcript and frames the agent reads do go to that agent's model provider.
+- Step 6 runs only with `external_api: allow`. With `deny`, macOS speech is used and there is no BGM. With `allow`, the synthesized narration is also sent in step 8 to check its readings.
+- The dashed line is for later changes. Edit the texts and rebuild, and only the changed parts are redone.
+- Not shown: characters for the `pop` style and the wipe are also generated with Gemini. See "External services" for what is sent.
+
 ## Requirements
 
 ### Required
