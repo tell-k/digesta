@@ -1,22 +1,97 @@
 """本編の切り抜き: カット・つなぎ・テロップ・効果"""
-import math, re, shutil, urllib.error, urllib.parse, urllib.request
-from pathlib import Path
-from functools import cache
 
-from .common import CLEAN, FONT_CACHE, RGB_IN, TAG, TOPIC_TITLE_POS, TOYUV, ass_ts, die, dur_of, fresh, mark, run, sha
+import math
+import re
+import shutil
+import urllib.error
+import urllib.parse
+import urllib.request
+from functools import cache
+from pathlib import Path
+
 from .browser import capture_html, html_files
+from .common import (
+    CLEAN,
+    FONT_CACHE,
+    RGB_IN,
+    TAG,
+    TOPIC_TITLE_POS,
+    TOYUV,
+    ass_ts,
+    die,
+    dur_of,
+    fresh,
+    mark,
+    run,
+    sha,
+)
 from .prepare import ensure_fonts
 
 # 図形のつなぎ(assets/transition.html)。join / in / out の type に書ける
-GRAPHIC = ("panels", "circles", "brush", "stripes", "stars", "drip", "pixels", "rings", "hearts", "wave",
-           "dots", "blinds", "zigzag", "split", "ink", "glitch", "tiles", "swoosh", "shutter", "doors")
+GRAPHIC = (
+    "panels",
+    "circles",
+    "brush",
+    "stripes",
+    "stars",
+    "drip",
+    "pixels",
+    "rings",
+    "hearts",
+    "wave",
+    "dots",
+    "blinds",
+    "zigzag",
+    "split",
+    "ink",
+    "glitch",
+    "tiles",
+    "swoosh",
+    "shutter",
+    "doors",
+)
 # telop / lower_third の組み込みの型(assets/overlay.html)
-TELOP_STYLES = ("impact", "keyword", "quote", "band", "shadow", "corner", "variety", "pop", "talk", "list", "underline",
-                "burst", "typing", "stamp", "neon", "marker", "bubble", "news", "mincho", "handwrite", "point", "count", "glitch")
+TELOP_STYLES = (
+    "impact",
+    "keyword",
+    "quote",
+    "band",
+    "shadow",
+    "corner",
+    "variety",
+    "pop",
+    "talk",
+    "list",
+    "underline",
+    "burst",
+    "typing",
+    "stamp",
+    "neon",
+    "marker",
+    "bubble",
+    "news",
+    "mincho",
+    "handwrite",
+    "point",
+    "count",
+    "glitch",
+)
 LOWER_STYLES = ("plain", "bar", "tag", "line")
 # 型ごとの字数の目安(超えると警告)。大きな見出しの型は短く
-TELOP_LIMIT = {"impact": 16, "keyword": 8, "variety": 12, "pop": 12, "burst": 10, "neon": 14, "glitch": 14, "count": 12,
-               "handwrite": 16, "stamp": 4, "corner": 14, "point": 22}
+TELOP_LIMIT = {
+    "impact": 16,
+    "keyword": 8,
+    "variety": 12,
+    "pop": 12,
+    "burst": 10,
+    "neon": 14,
+    "glitch": 14,
+    "count": 12,
+    "handwrite": 16,
+    "stamp": 4,
+    "corner": 14,
+    "point": 22,
+}
 # 型が使う見出し用のフォント。使う型が出たときだけ取得する
 OVERLAY_FONTS = {
     "NotoSansJP-Black.ttf": ["notosansjp", "Noto Sans JP", 900, "NotoSansJP[wght].ttf"],
@@ -28,10 +103,18 @@ OVERLAY_FONTS = {
     "MPLUS1Code-Bold.ttf": ["mplus1code", "M PLUS 1 Code", 700, "MPLUS1Code[wght].ttf"],
     "ZenMaruGothic-Black.ttf": ["zenmarugothic", "Zen Maru Gothic", 900],
 }
-STYLE_FONTS = {"variety": "DelaGothicOne-Regular.ttf", "point": "DelaGothicOne-Regular.ttf", "count": "DelaGothicOne-Regular.ttf",
-               "burst": "ReggaeOne-Regular.ttf", "pop": "MochiyPopOne-Regular.ttf", "handwrite": "YuseiMagic-Regular.ttf",
-               "stamp": "ShipporiMinchoB1-ExtraBold.ttf", "mincho": "ShipporiMinchoB1-ExtraBold.ttf",
-               "typing": "MPLUS1Code-Bold.ttf", "neon": "ZenMaruGothic-Black.ttf"}
+STYLE_FONTS = {
+    "variety": "DelaGothicOne-Regular.ttf",
+    "point": "DelaGothicOne-Regular.ttf",
+    "count": "DelaGothicOne-Regular.ttf",
+    "burst": "ReggaeOne-Regular.ttf",
+    "pop": "MochiyPopOne-Regular.ttf",
+    "handwrite": "YuseiMagic-Regular.ttf",
+    "stamp": "ShipporiMinchoB1-ExtraBold.ttf",
+    "mincho": "ShipporiMinchoB1-ExtraBold.ttf",
+    "typing": "MPLUS1Code-Bold.ttf",
+    "neon": "ZenMaruGothic-Black.ttf",
+}
 
 
 def crop_filter(crop, width, height):
@@ -46,12 +129,28 @@ def crop_filter(crop, width, height):
 
 
 def enc(ep):
-    return ["-c:v", "libx264", "-preset", "fast", "-crf", "15", *TAG, "-r", str(ep.fps), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
+    return [
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "15",
+        *TAG,
+        "-r",
+        str(ep.fps),
+        "-c:a",
+        "pcm_s16le",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+    ]
 
 
 def transition(spec, side="join"):
     if not isinstance(spec, dict) or not isinstance(spec.get("type"), str):
-        raise ValueError("トランジションに type が必要")
+        raise ValueError("トランジションに type が必要")  # noqa: TRY004 呼び出し側は ValueError で受ける
     name = spec["type"]
     if name == "cut":
         return name, 0.0
@@ -113,9 +212,11 @@ def check_effects(ep, topic):
                 raise ValueError(f"{option} は true / false")
         grade = fx.get("grade", "")
         if not isinstance(grade, str):
-            raise ValueError("grade は文字列")
+            raise ValueError("grade は文字列")  # noqa: TRY004 呼び出し側は ValueError で受ける
         if grade.startswith("lut:"):
-            if not lut_path(ep, grade).is_file() or not re.fullmatch(r"\.\w+", lut_path(ep, grade).suffix):
+            if not lut_path(ep, grade).is_file() or not re.fullmatch(
+                r"\.\w+", lut_path(ep, grade).suffix
+            ):
                 raise ValueError(f"LUT がない: {grade}")
         elif grade not in ("", "warm", "cool", "film", "mono"):
             raise ValueError(f"知らない grade: {grade}")
@@ -127,7 +228,9 @@ def check_effects(ep, topic):
             if not topic.get("clips"):
                 raise ValueError(f"図形のつなぎ({name})は clips の話題に指定する")
             colors = topic[side].get("colors", [])
-            if not isinstance(colors, list) or not all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|[a-z]+", c) for c in colors):
+            if not isinstance(colors, list) or not all(
+                isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{3,8}|[a-z]+", c) for c in colors
+            ):
                 raise ValueError("colors は色(#rrggbb など)のリスト")
         elif name != "cut" and xfade(name) not in transition_names():
             raise ValueError(f"知らないトランジション: {name}")
@@ -139,7 +242,7 @@ def check_effects(ep, topic):
 @cache
 def transition_names():
     help_text = run(["ffmpeg", "-hide_banner", "-h", "filter=xfade"]).stdout
-    return set(re.findall(r"^\s+(\w+)\s+\d+\s+\S*FV", help_text, re.M))
+    return set(re.findall(r"^\s+(\w+)\s+\d+\s+\S*FV", help_text, re.MULTILINE))
 
 
 def video_fx(ep, fx, duration):
@@ -147,8 +250,13 @@ def video_fx(ep, fx, duration):
     width, height = ep.clip_size
     if fx.get("kenburns"):
         t = f"t/{duration}" if fx["kenburns"] == "in" else f"1-t/{duration}"
-        filters.extend([f"scale=w='2*ceil({width//2}*(1+0.12*({t})))':h='2*ceil({height//2}*(1+0.12*({t})))':eval=frame",
-                        f"crop={width}:{height}", "setsar=1"])
+        filters.extend(
+            [
+                f"scale=w='2*ceil({width // 2}*(1+0.12*({t})))':h='2*ceil({height // 2}*(1+0.12*({t})))':eval=frame",
+                f"crop={width}:{height}",
+                "setsar=1",
+            ]
+        )
     grade = fx.get("grade")
     if grade:
         if grade.startswith("lut:"):
@@ -159,8 +267,14 @@ def video_fx(ep, fx, duration):
                 shutil.copy(path, local)
             filters.append(f"lut3d={local.name}")
         else:
-            filters.append({"warm": "colortemperature=temperature=5200", "cool": "colortemperature=temperature=8500",
-                            "film": "curves=preset=vintage,eq=saturation=0.85", "mono": "hue=s=0"}[grade])
+            filters.append(
+                {
+                    "warm": "colortemperature=temperature=5200",
+                    "cool": "colortemperature=temperature=8500",
+                    "film": "curves=preset=vintage,eq=saturation=0.85",
+                    "mono": "hue=s=0",
+                }[grade]
+            )
     if fx.get("vignette"):
         filters.append("vignette=PI/5")
     if fx.get("letterbox"):
@@ -180,8 +294,10 @@ def edges(ep, layer, specs, duration, size):
         inputs = "[paper][content]" if side == "in" else "[content][paper]"
         offset = 0 if side == "in" else duration - d
         norm = f"format=gbrp,setsar=1,setpts=PTS-STARTPTS,fps={ep.fps},settb=1/{ep.fps}"
-        layer += (f",{norm}[content];color=c={color}:s={size[0]}x{size[1]}:r={ep.fps}:d={d},{norm}[paper];"
-                  f"{inputs}xfade=transition={xfade(name)}:duration={d}:offset={offset}")
+        layer += (
+            f",{norm}[content];color=c={color}:s={size[0]}x{size[1]}:r={ep.fps}:d={d},{norm}[paper];"
+            f"{inputs}xfade=transition={xfade(name)}:duration={d}:offset={offset}"
+        )
     if specs:
         layer += f",tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration}"
     return layer
@@ -193,14 +309,18 @@ def topic_time(start, off, speed, at):
 
 def overlays(ep, topic, warns):
     spans = []
-    for field, kind, required, default in (("telop", "telop", "text", 2.5), ("lower_third", "lower", "name", 4), ("overlays", "html", "html", 3)):
+    for field, kind, required, default in (
+        ("telop", "telop", "text", 2.5),
+        ("lower_third", "lower", "name", 4),
+        ("overlays", "html", "html", 3),
+    ):
         if field not in topic:
             continue
         if not topic.get("clips") or not isinstance(topic[field], list):
             raise ValueError(f"{field} は clips の話題にリストで指定する")
         for item in topic[field]:
             if not isinstance(item, dict):
-                raise ValueError(f"{field} に {required} が必要")
+                raise ValueError(f"{field} に {required} が必要")  # noqa: TRY004 呼び出し側は ValueError で受ける
             if field == "telop" and item.get("style") == "list":
                 if not isinstance(item.get("items"), list) or not item["items"]:
                     raise ValueError("telop の list には items(箇条のリスト)が必要")
@@ -213,7 +333,11 @@ def overlays(ep, topic, warns):
             else:
                 raise ValueError(f"{field} の at={at} が clips の範囲外")
             pos = topic_time(start, off, speed, at)
-            d = (float(item["end"]) - at) / speed if "end" in item else float(item.get("d", default))
+            d = (
+                (float(item["end"]) - at) / speed
+                if "end" in item
+                else float(item.get("d", default))
+            )
             if not math.isfinite(d) or d <= 0:
                 raise ValueError(f"{field} の表示時間が不正")
             params = dict(item, kind=kind, d=d)
@@ -222,14 +346,18 @@ def overlays(ep, topic, warns):
             if kind == "telop":
                 style = params.setdefault("style", "impact")
                 if style not in TELOP_STYLES:
-                    raise ValueError(f"telop の style が不正: {style}(使えるのは {' / '.join(TELOP_STYLES)})")
+                    raise ValueError(
+                        f"telop の style が不正: {style}(使えるのは {' / '.join(TELOP_STYLES)})"
+                    )
                 if len(str(item.get("text", ""))) > TELOP_LIMIT.get(style, 24) and style != "quote":
                     warns.append(f"telop が長い: {item['text']}")
                 if any(a < pos + d and pos < b for a, b in spans):
                     warns.append(f"telop が重なる: {at}秒")
                 spans.append((pos, pos + d))
             if kind == "lower" and params.get("style", "plain") not in LOWER_STYLES:
-                raise ValueError(f"lower_third の style が不正: {params['style']}(使えるのは {' / '.join(LOWER_STYLES)})")
+                raise ValueError(
+                    f"lower_third の style が不正: {params['style']}(使えるのは {' / '.join(LOWER_STYLES)})"
+                )
             if kind == "html":
                 src = (ep.digest / item["html"]).resolve()
                 if not src.is_relative_to(ep.digest) or not src.is_file():
@@ -241,8 +369,10 @@ def overlay_fonts(ep, style):
     """組み込みの型が使う見出し用のフォントを揃え、lib/overlay-fonts.css を書く"""
     need = ["NotoSansJP-Black.ttf"] + ([STYLE_FONTS[style]] if style in STYLE_FONTS else [])
     ensure_fonts({fn: OVERLAY_FONTS[fn] for fn in need})
-    css = "".join(f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n'
-                  for fn, (_, fam, w, *_) in OVERLAY_FONTS.items())
+    css = "".join(
+        f'@font-face{{font-family:"{fam}";font-weight:{w};src:url("{(FONT_CACHE / fn).as_uri()}")}}\n'
+        for fn, (_, fam, w, *_) in OVERLAY_FONTS.items()
+    )
     path = ep.lib / "overlay-fonts.css"
     if not path.exists() or path.read_text(encoding="utf-8") != css:
         path.write_text(css, encoding="utf-8")
@@ -259,7 +389,12 @@ def graphic_layers(topic):
         if side not in topic or topic[side]["type"] not in GRAPHIC:
             continue
         name, d = transition(topic[side], side)
-        item = {"kind": "transition", "look": name, "d": d, "phase": "both" if side == "join" else side}
+        item = {
+            "kind": "transition",
+            "look": name,
+            "d": d,
+            "phase": "both" if side == "join" else side,
+        }
         if topic[side].get("colors"):
             item["colors"] = ",".join(topic[side]["colors"])
         if side == "in":
@@ -273,20 +408,43 @@ def graphic_layers(topic):
 
 def render_overlay(ep, browser, item, force):
     custom = item["kind"] in ("html", "transition")
-    src = ep.digest / item["html"] if item["kind"] == "html" else ep.lib / ("transition.html" if custom else "overlay.html")
-    params = dict(item, font=re.sub(r" Bold$", "", ep.style.get("subtitle_font", "sans-serif")),
-                  accent=ep.style.get("accent", "#215496"))
+    src = (
+        ep.digest / item["html"]
+        if item["kind"] == "html"
+        else ep.lib / ("transition.html" if custom else "overlay.html")
+    )
+    params = dict(
+        item,
+        font=re.sub(r" Bold$", "", ep.style.get("subtitle_font", "sans-serif")),
+        accent=ep.style.get("accent", "#215496"),
+    )
     if ep.wide:
         params["layout"] = "wide"
     fonts = overlay_fonts(ep, item.get("style")) if not custom else ""
     # "rgba": 全面が不透明なコマを RGB で保存していた頃の撮影結果を使い回さない
-    key = sha(params, ep.fps, src.read_bytes(), (ep.lib / "fonts.css").read_bytes(), fonts, html_files(ep, src) if item["kind"] == "html" else [], "rgba")
+    key = sha(
+        params,
+        ep.fps,
+        src.read_bytes(),
+        (ep.lib / "fonts.css").read_bytes(),
+        fonts,
+        html_files(ep, src) if item["kind"] == "html" else [],
+        "rgba",
+    )
     fd = ep.work / "frames" / f"ov_{key}"
     if force or not fresh(fd / "done", key):
         if fd.exists():
             shutil.rmtree(fd)
         fd.mkdir()
-        capture_html(ep, browser, src.as_uri() + "#" + urllib.parse.urlencode(params), fd, item["d"], item.get("clock", False), alpha=True)
+        capture_html(
+            ep,
+            browser,
+            src.as_uri() + "#" + urllib.parse.urlencode(params),
+            fd,
+            item["d"],
+            item.get("clock", False),
+            alpha=True,
+        )
         (fd / "done").touch()
         mark(fd / "done", key)
     return fd
@@ -300,15 +458,25 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     clean = CLEAN if ep.cfg["clean_audio"] else "highpass=f=70"
     v = ep.video
     head = ep.full_ass_head if ep.wide else ep.ass_head
-    frame_key = ("wide", ch, topic["title"], ep.cfg["topic_title"]) if ep.wide else Path(str(frame) + ".key").read_text(encoding="utf-8")
+    frame_key = (
+        ("wide", ch, topic["title"], ep.cfg["topic_title"])
+        if ep.wide
+        else Path(str(frame) + ".key").read_text(encoding="utf-8")
+    )
     key = sha("topic", clips, crop_ch, clean, head, ep.paper, ep.fps, frame_key, v.stat().st_size)
-    layers = [(pos, d, render_overlay(ep, browser, item, force)) for pos, d, item in [*overlays(ep, topic, []), *graphic_layers(topic)]]
+    layers = [
+        (pos, d, render_overlay(ep, browser, item, force))
+        for pos, d, item in [*overlays(ep, topic, []), *graphic_layers(topic)]
+    ]
     if layers:
         key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])
     specs = {k: topic[k] for k in ("in", "out") if k in topic}
     options = {k: topic[k] for k in ("fx", "join") if k in topic}
-    luts = [lut_path(ep, grade).read_bytes() for c in clips
-            if (grade := clip_fx(topic, c).get("grade", "")).startswith("lut:")]
+    luts = [
+        lut_path(ep, grade).read_bytes()
+        for c in clips
+        if (grade := clip_fx(topic, c).get("grade", "")).startswith("lut:")
+    ]
     if options or specs or luts:
         key = sha(key, options, specs, *luts)
     out = seg / f"t{ch}{t}.mkv"
@@ -337,16 +505,24 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         vf.extend(video_fx(ep, fx, d))
         if join is None:
             fade = min(d / 2, 0.25)
-            vf.extend([f"fade=t=in:st=0:d={fade}:color=white", f"fade=t=out:st={d - fade:.3f}:d={fade}:color=white"])
+            vf.extend(
+                [
+                    f"fade=t=in:st=0:d={fade}:color=white",
+                    f"fade=t=out:st={d - fade:.3f}:d={fade}:color=white",
+                ]
+            )
             af += f",afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1"
         if overlap:
             vf.extend(["format=gbrp", "setpts=PTS-STARTPTS", f"fps={ep.fps}", f"settb=1/{ep.fps}"])
             af += f",apad,atrim=duration={d},asetpts=N/SR/TB"
         fc.extend([f"[{i}:v]" + ",".join(vf) + f"[v{i}]", af + f"[a{i}]"])
         end = off + d
-        limit = min(end - 0.03, rows[i+1][2]) if i + 1 < n else end - 0.03
+        limit = min(end - 0.03, rows[i + 1][2]) if i + 1 < n else end - 0.03
         for s, e2, text in c.get("subs") or []:
-            s2, e3 = max(off, topic_time(a, off, speed, s)), min(limit, topic_time(a, off, speed, e2))
+            s2, e3 = (
+                max(off, topic_time(a, off, speed, s)),
+                min(limit, topic_time(a, off, speed, e2)),
+            )
             if e3 <= s2:
                 continue
             ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},{style},,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
@@ -357,7 +533,9 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     if overlap and n > 1:
         video, audio = "v0", "a0"
         for i in range(1, n):
-            fc.append(f"[{video}][v{i}]xfade=transition={xfade(join)}:duration={overlap}:offset={rows[i][2]}[x{i}]")
+            fc.append(
+                f"[{video}][v{i}]xfade=transition={xfade(join)}:duration={overlap}:offset={rows[i][2]}[x{i}]"
+            )
             fc.append(f"[{audio}][a{i}]acrossfade=d={overlap}[y{i}]")
             video, audio = f"x{i}", f"y{i}"
         fc.extend([f"[{video}]null[cv]", f"[{audio}]anull[ca]"])
@@ -367,11 +545,15 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     for k, (pos, duration, fd) in enumerate(layers):
         inputs += ["-framerate", str(ep.fps), "-i", fd / "%05d.png"]
         scale = "scale=1920:1080," if ep.wide else ""
-        fc.append(f"[{n+k}:v]format=rgba,{scale}tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+ceil({pos}/TB)[ov{k}]")
+        fc.append(
+            f"[{n + k}:v]format=rgba,{scale}tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+ceil({pos}/TB)[ov{k}]"
+        )
         fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
         cv = f"cv{k}"
     n += len(layers)
-    plain = {k: v for k, v in specs.items() if v["type"] not in GRAPHIC}  # 図形のつなぎは重ね表示として描いた
+    plain = {
+        k: v for k, v in specs.items() if v["type"] not in GRAPHIC
+    }  # 図形のつなぎは重ね表示として描いた
     layer = edges(ep, f"[{cv}]null", plain, end, ep.clip_size) if plain else None
     base = layer + "," if layer else f"[{cv}]"
     if not ep.wide:
@@ -383,8 +565,29 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         fades += f"fade=t=in:st=0:d=0.3:color={ep.paper},"
     if "out" not in specs:
         fades += f"fade=t=out:st={end - 0.3:.3f}:d=0.3:color={ep.paper},"
-    fc.append(f"{base}format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]")
+    fc.append(
+        f"{base}format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]"
+    )
     fc.append("[ca]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB[a]")
-    run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-t", f"{end:.3f}", *enc(ep), out], cwd=ep.work)
+    run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            *inputs,
+            "-filter_complex",
+            ";".join(fc),
+            "-map",
+            "[v]",
+            "-map",
+            "[a]",
+            "-t",
+            f"{end:.3f}",
+            *enc(ep),
+            out,
+        ],
+        cwd=ep.work,
+    )
     mark(out, key)
     return end, True

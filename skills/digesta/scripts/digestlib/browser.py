@@ -1,5 +1,13 @@
 """ブラウザと、記事の画面・図(録画がない回のスライド素材)"""
-import hashlib, ipaddress, math, re, socket, urllib.error, urllib.parse, urllib.request
+
+import hashlib
+import ipaddress
+import math
+import re
+import socket
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from .common import die
@@ -7,15 +15,25 @@ from .common import die
 
 def browser(w=1920, h=1080, scale=1, **kw):
     from playwright.sync_api import sync_playwright
+
     p = sync_playwright().start()
     try:
         b = p.chromium.launch()
-    except Exception:
+    except Exception:  # noqa: BLE001 Playwright の失敗は種類を問わず代わりを探す
         # Playwright の版に合う Chromium が未取得のとき、キャッシュ済みの headless shell で代用する
-        cands = sorted(Path.home().glob("Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell")) + \
-            sorted(Path.home().glob(".cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"))
+        cands = sorted(
+            Path.home().glob(
+                "Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
+            )
+        ) + sorted(
+            Path.home().glob(
+                ".cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
+            )
+        )
         if not cands:
-            die("Chromium がない。次を実行する: uv run --with playwright playwright install chromium-headless-shell")
+            die(
+                "Chromium がない。次を実行する: uv run --with playwright playwright install chromium-headless-shell"
+            )
         b = p.chromium.launch(executable_path=str(cands[-1]))
     return p, b, new_page(b, w, h, scale, **kw)
 
@@ -40,7 +58,9 @@ def public_host(host):
     """host が公開アドレスだけに名前解決されるか。プライベート・ループバック・リンクローカルなどを 1 つでも含むか、名前解決できなければ False"""
     if host not in _HOST_OK:
         try:
-            ips = {ipaddress.ip_address(x[4][0].split("%")[0]) for x in socket.getaddrinfo(host, None)}
+            ips = {
+                ipaddress.ip_address(x[4][0].split("%")[0]) for x in socket.getaddrinfo(host, None)
+            }
         except (OSError, UnicodeError, ValueError):
             ips = set()
         ips = {getattr(ip, "ipv4_mapped", None) or ip for ip in ips}
@@ -72,12 +92,16 @@ def canon_url(u):
         labels = host.split(".")
         if labels[-1] == "" and len(labels) > 1:
             labels = labels[:-1]
-        if re.fullmatch(r"0x[0-9a-f]*|[0-9]+", labels[-1]):  # WHATWG は最後のラベルが数字なら IPv4 として読む
+        if re.fullmatch(
+            r"0x[0-9a-f]*|[0-9]+", labels[-1]
+        ):  # WHATWG は最後のラベルが数字なら IPv4 として読む
             try:
                 host = str(ipaddress.IPv4Address(".".join(labels)))
             except ValueError:
                 return None
-    return urllib.parse.urlunsplit((s.scheme, host + (f":{port}" if port is not None else ""), s.path, s.query, ""))
+    return urllib.parse.urlunsplit(
+        (s.scheme, host + (f":{port}" if port is not None else ""), s.path, s.query, "")
+    )
 
 
 def guard_web(pg, url):
@@ -109,7 +133,7 @@ def guard_web(pg, url):
             return route.continue_()  # data: / blob: はネットワークに出ない
         try:
             r, _ = follow(lambda x: route.fetch(url=x, max_redirects=0), u)
-        except Exception:
+        except Exception:  # noqa: BLE001 取得の失敗は種類を問わず通信を止める
             return route.abort()
         return route.fulfill(response=r) if r else route.abort("blockedbyclient")
 
@@ -133,8 +157,11 @@ def cmd_shot(ep, a):
     if len(a.args) != 2:
         die("usage: digest.py shot <会議> <名前> <URL>")
     name, url = media_name(a.args[0]), web_url(a.args[1])
-    md = ep.digest / "media"; md.mkdir(parents=True, exist_ok=True)
-    p, b, pg = browser(1280, 800, 2, service_workers="block")  # Service Worker からのリクエストは route を通らない
+    md = ep.digest / "media"
+    md.mkdir(parents=True, exist_ok=True)
+    p, b, pg = browser(
+        1280, 800, 2, service_workers="block"
+    )  # Service Worker からのリクエストは route を通らない
     try:
         pg.goto(guard_web(pg, url), wait_until="load", timeout=60000)
         pg.wait_for_timeout(2500)
@@ -148,7 +175,8 @@ def cmd_shot(ep, a):
         pg.screenshot(path=str(dst))
         print(f"撮影: {dst.relative_to(ep.digest)}(題名: {pg.title()})")
     finally:
-        b.close(); p.stop()
+        b.close()
+        p.stop()
 
 
 def cmd_figures(ep, a):
@@ -157,11 +185,15 @@ def cmd_figures(ep, a):
     import io
 
     from PIL import Image, ImageDraw
+
     if len(a.args) != 2:
         die("usage: digest.py figures <会議> <名前> <URL>")
     name, url = media_name(a.args[0]), web_url(a.args[1])
-    md = ep.digest / "media"; md.mkdir(parents=True, exist_ok=True)
-    p, b, pg = browser(1280, 900, 1, service_workers="block")  # Service Worker からのリクエストは route を通らない
+    md = ep.digest / "media"
+    md.mkdir(parents=True, exist_ok=True)
+    p, b, pg = browser(
+        1280, 900, 1, service_workers="block"
+    )  # Service Worker からのリクエストは route を通らない
     got = []
     # 画像は取り直さず、ブラウザが読み込んだレスポンスの中身を使う(ページが指す任意の URL へ、こちらから別にリクエストを出さない)。
     # リダイレクトされた画像は、元の URL でも引けるようにする
@@ -171,12 +203,15 @@ def cmd_figures(ep, a):
         if r.request.resource_type == "image" and r.ok:
             q = r.request
             while q:
-                loaded.setdefault(q.url, r); q = q.redirected_from
+                loaded.setdefault(q.url, r)
+                q = q.redirected_from
 
     pg.on("response", on_response)
     try:
         pg.goto(guard_web(pg, url), wait_until="load", timeout=60000)
-        pg.evaluate("async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)); } window.scrollTo(0, 0); }")
+        pg.evaluate(
+            "async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)); } window.scrollTo(0, 0); }"
+        )
         pg.wait_for_timeout(1500)
         found = pg.evaluate("""async () => {
           const root = document.querySelector('article') || document.querySelector('main') || document.body;
@@ -192,7 +227,11 @@ def cmd_figures(ep, a):
           return { og, list };
         }""")
         pg.wait_for_timeout(300)
-        items = ([{"i": -1, "src": found["og"], "alt": "og:image", "w": 0, "h": 0}] if found["og"] else []) + found["list"]
+        items = (
+            [{"i": -1, "src": found["og"], "alt": "og:image", "w": 0, "h": 0}]
+            if found["og"]
+            else []
+        ) + found["list"]
         seen = set()
         for x in items:
             src = x["src"]
@@ -204,45 +243,68 @@ def cmd_figures(ep, a):
             if src in loaded:
                 try:
                     data = loaded[src].body()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110 取れなければページ上の見た目を撮る
                     pass
             dst = None
             if data:
                 try:
                     im = Image.open(io.BytesIO(data))
                     if im.format == "GIF":
-                        dst = md / f"{name}_{n}.gif"; dst.write_bytes(data)
+                        dst = md / f"{name}_{n}.gif"
+                        dst.write_bytes(data)
                     elif getattr(im, "is_animated", False):
-                        dst = md / f"{name}_{n}.gif"; im.save(dst, save_all=True, loop=0)
+                        dst = md / f"{name}_{n}.gif"
+                        im.save(dst, save_all=True, loop=0)
                     else:
-                        dst = md / f"{name}_{n}.png"; im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB").save(dst)
-                except Exception:
+                        dst = md / f"{name}_{n}.png"
+                        im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB").save(dst)
+                except Exception:  # noqa: BLE001 取れない画像は種類を問わず飛ばす
                     dst = None
             if dst is None and x["i"] >= 0:  # 取れない画像は、ページ上の見た目を撮る
                 try:
-                    root = pg.locator("article").first if pg.locator("article").count() else (pg.locator("main").first if pg.locator("main").count() else pg.locator("body"))
+                    root = (
+                        pg.locator("article").first
+                        if pg.locator("article").count()
+                        else (
+                            pg.locator("main").first
+                            if pg.locator("main").count()
+                            else pg.locator("body")
+                        )
+                    )
                     dst = md / f"{name}_{n}.png"
                     root.locator("img").nth(x["i"]).screenshot(path=str(dst))
-                except Exception:
+                except Exception:  # noqa: BLE001 取れない画像は種類を問わず飛ばす
                     dst = None
             if dst:
                 got.append((n, dst, x["alt"]))
     finally:
-        b.close(); p.stop()
+        b.close()
+        p.stop()
     if not got:
-        print("画像なし"); return
+        print("画像なし")
+        return
     tw, th, cols = 400, 260, 3
     rows_ = math.ceil(len(got) / cols)
     sheet = Image.new("RGB", (cols * tw, rows_ * (th + 30)), "white")
     dr = ImageDraw.Draw(sheet)
     for k, (n, f, alt) in enumerate(got):
-        im = Image.open(f); im.seek(0); im = im.convert("RGB"); im.thumbnail((tw - 10, th - 10))
+        im = Image.open(f)
+        im.seek(0)
+        im = im.convert("RGB")
+        im.thumbnail((tw - 10, th - 10))
         x0, y0 = (k % cols) * tw, (k // cols) * (th + 30)
-        sheet.paste(im, (x0 + 5, y0 + 5)); dr.text((x0 + 8, y0 + th + 4), f"{n}  {Image.open(f).size[0]}x{Image.open(f).size[1]}", fill="black")
+        sheet.paste(im, (x0 + 5, y0 + 5))
+        dr.text(
+            (x0 + 8, y0 + th + 4),
+            f"{n}  {Image.open(f).size[0]}x{Image.open(f).size[1]}",
+            fill="black",
+        )
     sheet.save(md / f"{name}_sheet.jpg", quality=85)
     for n, f, alt in got:
         im = Image.open(f)
-        print(f"{f.relative_to(ep.digest)}  {im.size[0]}x{im.size[1]}{'  (動く)' if getattr(im, 'is_animated', False) else ''}  alt: {alt[:60]}")
+        print(
+            f"{f.relative_to(ep.digest)}  {im.size[0]}x{im.size[1]}{'  (動く)' if getattr(im, 'is_animated', False) else ''}  alt: {alt[:60]}"
+        )
     print(f"一覧: {(md / f'{name}_sheet.jpg').relative_to(ep.digest)}")
 
 
@@ -253,8 +315,11 @@ def media_hash(ep, rel):
 
 def html_files(ep, src):
     files = src.parent.iterdir() if src.parent == ep.digest else src.parent.rglob("*")
-    return sorted((str(f.relative_to(src.parent)), f.stat().st_size, f.stat().st_mtime)
-                  for f in files if f.is_file() and f != src)
+    return sorted(
+        (str(f.relative_to(src.parent)), f.stat().st_size, f.stat().st_mtime)
+        for f in files
+        if f.is_file() and f != src
+    )
 
 
 def capture_html(ep, browser, url, fd, d, clock=False, alpha=False, still=False):
@@ -288,6 +353,7 @@ def keep_alpha(png):
         color_type = f.read(26)[25]  # IHDR の color type(6 が RGBA)
     if color_type != 6:
         from PIL import Image
+
         with Image.open(png) as im:
             im.convert("RGBA").save(png)
 
@@ -317,14 +383,17 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False, still=Fals
     if seek and clock:
         pg.clock.resume()
         clock = False
-    end = pg.evaluate("""manual => {
+    end = pg.evaluate(
+        """manual => {
       const anims = document.getAnimations();
       anims.forEach((a) => a.pause());
       window.__seek = (ms) => anims.forEach((a) => (a.currentTime = ms));
       if (manual) return window.DURATION ?? -1;
       const t = anims.map((a) => a.effect.getComputedTiming().endTime);
       return t.some((x) => !isFinite(x)) ? -1 : Math.max(0, ...t);
-    }""", seek or clock)
+    }""",
+        seek or clock,
+    )
     rec = d if end < 0 else min(d, end / 1000 + 0.2)
     issues = []
     if check:
@@ -332,7 +401,7 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False, still=Fals
         issues = pg.evaluate("window.dgCheck ? dgCheck() : []")
     n = max(1, math.ceil(rec * ep.fps))
     prev = 0
-    for i in ([n - 1] if still else range(n)):
+    for i in [n - 1] if still else range(n):
         ms = i * 1000 / ep.fps
         if clock and i:
             pg.clock.run_for(round(ms) - prev)
@@ -341,7 +410,9 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False, still=Fals
         if seek:
             pg.evaluate("async ms => { await window.SEEK(ms); }", ms)
             if not clock:
-                pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                pg.evaluate(
+                    "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+                )
         if alpha:
             png = fd / f"{i:05d}.png"
             pg.screenshot(path=str(png), type="png", omit_background=True)

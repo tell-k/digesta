@@ -1,9 +1,15 @@
 """設定・会議(Ep)・共通の小道具"""
-import hashlib, json, os, re, subprocess, sys
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
+from typing import ClassVar
 
 import yaml
-
 
 SKILL = Path(__file__).resolve().parent.parent.parent  # scripts/digestlib/ から skill のフォルダへ
 FONT_CACHE = Path.home() / ".cache/digesta/fonts"
@@ -12,12 +18,22 @@ STYLES = SKILL / "assets/styles"
 GENRES = {
     "meeting": {},
     "ceremony": {"style": "business"},
-    "conference": {"style": "breeze", "bgm_prompt": "Light modern instrumental with a steady pulse, unobtrusive under conference talks."},
-    "council": {"style": "business", "bgm_prompt": "Minimal quiet neutral instrumental, no dramatic changes or vocals.",
-                "voice_style": "Read the proceedings in Japanese in a calm, neutral, factual tone."},
-    "wedding": {"bgm_prompt": "Bright celebratory acoustic instrumental, warm piano and gentle strings, no vocals.",
-                "voice_style": "Warm and sincere Japanese narration, gentle pace with natural pauses."},
-    "event": {"bgm_prompt": "Energetic instrumental groove, crisp drums and bright hooks, no vocals."},
+    "conference": {
+        "style": "breeze",
+        "bgm_prompt": "Light modern instrumental with a steady pulse, unobtrusive under conference talks.",
+    },
+    "council": {
+        "style": "business",
+        "bgm_prompt": "Minimal quiet neutral instrumental, no dramatic changes or vocals.",
+        "voice_style": "Read the proceedings in Japanese in a calm, neutral, factual tone.",
+    },
+    "wedding": {
+        "bgm_prompt": "Bright celebratory acoustic instrumental, warm piano and gentle strings, no vocals.",
+        "voice_style": "Warm and sincere Japanese narration, gentle pace with natural pauses.",
+    },
+    "event": {
+        "bgm_prompt": "Energetic instrumental groove, crisp drums and bright hooks, no vocals."
+    },
 }
 
 # layout: wide の話題名を置く位置(ASS の配置と座標)。none は出さない
@@ -75,8 +91,19 @@ DEFAULTS = {
 # 合成は RGB で行い、最後に一度だけ bt709 リミテッドレンジへ変換する(カードと本編で色を揃えるため)
 RGB_IN = "in_color_matrix=bt709:in_range=tv:out_range=pc,format=gbrp"
 TOYUV = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
-TAG = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
-BGM_EQ = "highpass=f=120,lowpass=f=4500,equalizer=f=2500:t=q:w=1.2:g=-6"  # BGM から声の帯域と高域を引く
+TAG = [
+    "-colorspace",
+    "bt709",
+    "-color_primaries",
+    "bt709",
+    "-color_trc",
+    "bt709",
+    "-color_range",
+    "tv",
+]
+BGM_EQ = (
+    "highpass=f=120,lowpass=f=4500,equalizer=f=2500:t=q:w=1.2:g=-6"  # BGM から声の帯域と高域を引く
+)
 CLEAN = "highpass=f=70,afftdn=nr=10:nf=-45:tn=1,acompressor=threshold=-21dB:ratio=2.5:attack=8:release=180:makeup=1.5"
 ASS_HEAD = """[Script Info]
 ScriptType: v4.00+
@@ -100,14 +127,26 @@ def die(msg):
 
 
 def run(cmd, cwd=None):
-    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd)
+    r = subprocess.run(
+        [str(c) for c in cmd],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        cwd=cwd,
+    )
     if r.returncode:
         die("コマンド失敗: " + " ".join(str(c) for c in cmd[:6]) + " …\n" + r.stderr[-3000:])
     return r
 
 
 def dur_of(p):
-    return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)]))
+    return float(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)]
+        )
+    )
 
 
 def ts(t):
@@ -134,7 +173,13 @@ def caption_cues(ass, offset):
         f = line.split(",", 9)
         if f[4] == "Topic":
             continue
-        text = re.sub(r"\{[^}]*\}", "", f[9]).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ").strip()
+        text = (
+            re.sub(r"\{[^}]*\}", "", f[9])
+            .replace("\\N", "\n")
+            .replace("\\n", "\n")
+            .replace("\\h", " ")
+            .strip()
+        )
         if text:
             cues.append((offset + ass_sec(f[1]), offset + ass_sec(f[2]), text))
     return cues
@@ -142,14 +187,20 @@ def caption_cues(ass, offset):
 
 def write_captions(movie, cues):
     """YouTube などに字幕として上げる SRT / VTT を、動画と同じ名前で隣に書く"""
+
     def stamp(t, sep):
         ms = round(t * 1000)
         h, ms = divmod(ms, 3600000)
         m, ms = divmod(ms, 60000)
         s, ms = divmod(ms, 1000)
         return f"{h:02}:{m:02}:{s:02}{sep}{ms:03}"
-    srt = "".join(f"{i}\n{stamp(s, ',')} --> {stamp(e, ',')}\n{t}\n\n" for i, (s, e, t) in enumerate(cues, 1))
-    vtt = "WEBVTT\n\n" + "".join(f"{stamp(s, '.')} --> {stamp(e, '.')}\n{t}\n\n" for s, e, t in cues)
+
+    srt = "".join(
+        f"{i}\n{stamp(s, ',')} --> {stamp(e, ',')}\n{t}\n\n" for i, (s, e, t) in enumerate(cues, 1)
+    )
+    vtt = "WEBVTT\n\n" + "".join(
+        f"{stamp(s, '.')} --> {stamp(e, '.')}\n{t}\n\n" for s, e, t in cues
+    )
     movie.with_suffix(".srt").write_text(srt, encoding="utf-8")
     movie.with_suffix(".vtt").write_text(vtt, encoding="utf-8")
 
@@ -157,7 +208,11 @@ def write_captions(movie, cues):
 def sha(*parts):
     h = hashlib.sha256()
     for p in parts:
-        h.update(p if isinstance(p, bytes) else json.dumps(p, ensure_ascii=False, sort_keys=True, default=str).encode())
+        h.update(
+            p
+            if isinstance(p, bytes)
+            else json.dumps(p, ensure_ascii=False, sort_keys=True, default=str).encode()
+        )
         h.update(b"\0")
     return h.hexdigest()[:20]
 
@@ -185,14 +240,17 @@ def frontmatter(path):
     if not path.exists():
         return {}
     s = path.read_text(encoding="utf-8")
-    m = re.match(r"^---\n(.*?)\n---\n", s, re.S)
+    m = re.match(r"^---\n(.*?)\n---\n", s, re.DOTALL)
     return (yaml.safe_load(m.group(1)) or {}) if m else {}
 
 
 def glossary_terms(ep):
     """プロジェクトと会議フォルダの用語集を合わせて {表記: 語} で返す。同じ語は会議フォルダのものが丸ごと勝つ
     (読みを書かずに語だけ書けば、その会議ではプロジェクトの読み替えを止められる)"""
-    return {**{r["表記"]: r for r in glossary(ep.digesta)}, **{r["表記"]: r for r in glossary(ep.digesta_local)}}
+    return {
+        **{r["表記"]: r for r in glossary(ep.digesta)},
+        **{r["表記"]: r for r in glossary(ep.digesta_local)},
+    }
 
 
 def glossary(path):
@@ -201,7 +259,9 @@ def glossary(path):
     if not path.exists():
         return []
     rows, on = [], False
-    for line in re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S).splitlines():
+    for line in re.sub(
+        r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.DOTALL
+    ).splitlines():
         if re.match(r"^##\s", line):
             on = line[2:].strip().startswith("用語集")
             continue
@@ -237,8 +297,12 @@ class Ep:
         self.digesta_local = self.root / "digesta.md"
         # 設定: 既定 < ジャンル < プロジェクト共通(../digesta.md) < 会議(digesta.md)
         # ../digest-rules.md と digest/rules.md は以前の置き場所。あればそれぞれの層の下に読む
-        settings = {**frontmatter(self.root.parent / "digest-rules.md"), **frontmatter(self.digesta),
-                    **frontmatter(self.digest / "rules.md"), **frontmatter(self.digesta_local)}
+        settings = {
+            **frontmatter(self.root.parent / "digest-rules.md"),
+            **frontmatter(self.digesta),
+            **frontmatter(self.digest / "rules.md"),
+            **frontmatter(self.digesta_local),
+        }
         genre = settings.get("genre", DEFAULTS["genre"])
         if not isinstance(genre, str) or genre not in GENRES:
             die(f"genre は {' / '.join(GENRES)} のどれか(いまは {genre!r})")
@@ -246,14 +310,18 @@ class Ep:
         unknown = set(self.cfg) - set(DEFAULTS) - {"video"}
         if unknown:
             print("注意: 知らない設定キー(無視する):", ", ".join(sorted(unknown)))
-        if self.cfg["external_api"] == "deny":  # 外部送信しない設定なら、ローカルで済む方法に切り替える
+        if (
+            self.cfg["external_api"] == "deny"
+        ):  # 外部送信しない設定なら、ローカルで済む方法に切り替える
             if self.cfg["narration"] == "gemini":
                 self.cfg["narration"] = "say"
             if self.cfg["bgm"] == "lyria":
                 self.cfg["bgm"] = "none"
         self.out = self.root / self.cfg["output_dir"]
         if self.cfg["file_names"] not in self.FILE_NAMES:
-            die(f"file_names は {' / '.join(self.FILE_NAMES)} のどれか(いまは {self.cfg['file_names']!r})")
+            die(
+                f"file_names は {' / '.join(self.FILE_NAMES)} のどれか(いまは {self.cfg['file_names']!r})"
+            )
         self.fps = int(self.cfg["fps"])
         sp = self.cfg["narration_speed"]
         if isinstance(sp, bool) or not isinstance(sp, (int, float)) or not 0.5 <= sp <= 2:
@@ -261,24 +329,53 @@ class Ep:
         self.speed = float(sp)
         self.cps = CPS * self.speed  # この会議のナレーションが 1 秒に読む文字数
         self.style_dirs = style_dirs(self.cfg["styles_path"], self.root.parent)
-        self.style_dir = next((d / str(self.cfg["style"]) for d in self.style_dirs if (d / str(self.cfg["style"]) / "style.yaml").exists()), None)
+        self.style_dir = next(
+            (
+                d / str(self.cfg["style"])
+                for d in self.style_dirs
+                if (d / str(self.cfg["style"]) / "style.yaml").exists()
+            ),
+            None,
+        )
         if not self.style_dir:
-            names = sorted({p.name for d in self.style_dirs if d.is_dir() for p in d.iterdir() if (p / "style.yaml").exists()})
-            die(f"スタイル '{self.cfg['style']}' がない。使えるのは: " + ", ".join(names) + "\n探したフォルダ: " + ", ".join(map(str, self.style_dirs)))
-        self.style = yaml.safe_load((self.style_dir / "style.yaml").read_text(encoding="utf-8")) or {}
+            names = sorted(
+                {
+                    p.name
+                    for d in self.style_dirs
+                    if d.is_dir()
+                    for p in d.iterdir()
+                    if (p / "style.yaml").exists()
+                }
+            )
+            die(
+                f"スタイル '{self.cfg['style']}' がない。使えるのは: "
+                + ", ".join(names)
+                + "\n探したフォルダ: "
+                + ", ".join(map(str, self.style_dirs))
+            )
+        self.style = (
+            yaml.safe_load((self.style_dir / "style.yaml").read_text(encoding="utf-8")) or {}
+        )
         self.fonts = {k: tuple(v) for k, v in (self.style.get("fonts") or {}).items()}
         # 引用符なしの 0xf0f0f0 は YAML が整数(15790320)として読む。そのまま文字列にして ffmpeg に渡すと
         # 先頭6桁「157903」の濃い緑になり、カードの出入りが緑を経由していた。16進に戻して渡す
         paper = self.style.get("paper", "0xffffff")
         self.paper = f"0x{paper:06x}" if isinstance(paper, int) else str(paper)
         if not self.cfg["bgm_prompt"]:
-            self.cfg["bgm_prompt"] = GENRES[genre].get("bgm_prompt") or self.style.get("bgm_prompt", "")
+            self.cfg["bgm_prompt"] = GENRES[genre].get("bgm_prompt") or self.style.get(
+                "bgm_prompt", ""
+            )
         self.ass_head = ASS_HEAD.format(font=self.style.get("subtitle_font", "sans-serif"))
         # 録画がない話題(スライド)の字幕の中心の x。ワイプはナレーションの間だけ出て字幕の枠の右端に重なるので、左へ寄せる(2 行・28 字でも届かない位置)。
         # 発表者の切り抜きの間はワイプを出さないので、切り抜きの字幕は中央のまま
         self.sub_x = int(self.cfg["wipe_sub_x"]) if self.cfg["wipe"] else 960
         # カードのナレーションの字幕(下の帯に出す)
-        self.card_ass_head = self.ass_head.replace("\n\n[Events]", "\nStyle: Narr,{font},46,&H0022262B,&H0022262B,&H00FFFFFF,&H00000000,0,0,0,0,100,100,1,0,1,0,0,5,60,60,0,1\n\n[Events]".replace("{font}", self.style.get("subtitle_font", "sans-serif")))
+        self.card_ass_head = self.ass_head.replace(
+            "\n\n[Events]",
+            "\nStyle: Narr,{font},46,&H0022262B,&H0022262B,&H00FFFFFF,&H00000000,0,0,0,0,100,100,1,0,1,0,0,5,60,60,0,1\n\n[Events]".replace(
+                "{font}", self.style.get("subtitle_font", "sans-serif")
+            ),
+        )
         self.has_intro = False
         if self.cfg["layout"] not in ("wide", "frame", "full"):
             die(f"設定 layout は wide / frame / full(いまは {self.cfg['layout']!r})")
@@ -294,17 +391,28 @@ class Ep:
         self.line_width = 16 if self.portrait else 28
         self.wide = self.cfg["layout"] == "wide"
         if self.cfg["topic_title"] not in TOPIC_TITLE_POS:
-            die(f"設定 topic_title は {' / '.join(TOPIC_TITLE_POS)}(いまは {self.cfg['topic_title']!r})")
+            die(
+                f"設定 topic_title は {' / '.join(TOPIC_TITLE_POS)}(いまは {self.cfg['topic_title']!r})"
+            )
         self.clip_size = (1920, 1080) if self.wide else (1344, 756)
         # カードの字幕を、カードを縮めずに重ねるか(全画面では常に重ねる)
         self.card_overlay = self.full or bool(self.cfg["card_subs_overlay"])
         fc = self.cfg["full_cards"]
-        self.full_cards = {x.strip() for x in (fc if isinstance(fc, list) else str(fc).split(",")) if x.strip()}
+        self.full_cards = {
+            x.strip() for x in (fc if isinstance(fc, list) else str(fc).split(",")) if x.strip()
+        }
         # 全画面の字幕: 白い文字に黒い縁と薄い影(背景の色を選ばない)
-        self.full_ass_head = self.ass_head.replace("\n\n[Events]", "\nStyle: Full,{font},54,&H00FFFFFF,&H00FFFFFF,&H00141414,&H64000000,0,0,0,0,100,100,1,0,1,4,2,5,60,60,0,1\n\n[Events]".replace("{font}", self.style.get("subtitle_font", "sans-serif")))
+        self.full_ass_head = self.ass_head.replace(
+            "\n\n[Events]",
+            "\nStyle: Full,{font},54,&H00FFFFFF,&H00FFFFFF,&H00141414,&H64000000,0,0,0,0,100,100,1,0,1,4,2,5,60,60,0,1\n\n[Events]".replace(
+                "{font}", self.style.get("subtitle_font", "sans-serif")
+            ),
+        )
 
         if self.portrait:
-            self.full_ass_head = self.full_ass_head.replace("PlayResX: 1920", "PlayResX: 1080").replace("PlayResY: 1080", "PlayResY: 1920")
+            self.full_ass_head = self.full_ass_head.replace(
+                "PlayResX: 1920", "PlayResX: 1080"
+            ).replace("PlayResY: 1080", "PlayResY: 1920")
 
     def card_on(self, kind):
         """そのカード(opening / chapter / recap / ending / outro)を出すか。layout: frame ならすべて出す"""
@@ -318,9 +426,11 @@ class Ep:
     def need_external(self, what):
         """外部 API を使う前に、送ってよいと確認済みかを見る"""
         if self.cfg["external_api"] != "allow":
-            die(f"{what} は外部 API に内容を送る。このプロジェクトではまだ確認が取れていない(external_api: {self.cfg['external_api']})。\n"
+            die(
+                f"{what} は外部 API に内容を送る。このプロジェクトではまだ確認が取れていない(external_api: {self.cfg['external_api']})。\n"
                 f"ユーザーに「ナレーション原稿と音楽の指示を Google(Gemini)に送ってよいか」を確認し、答えを {self.digesta} の冒頭の設定に\n"
-                "external_api: allow(送ってよい)か external_api: deny(送らない。macOS の音声・BGM なしになる)として書いてから、もう一度実行する")
+                "external_api: allow(送ってよい)か external_api: deny(送らない。macOS の音声・BGM なしになる)として書いてから、もう一度実行する"
+            )
 
     def media(self, kinds=VIDEO_EXT, required=True):
         """録画(または音声)のファイル。required=False なら、ないときは None を返す"""
@@ -330,7 +440,9 @@ class Ep:
         if not vs and not required:
             return None
         if len(vs) != 1:
-            die(f"録画ファイルが {len(vs)} 個ある({'/'.join(kinds)})。会議の digesta.md の設定に video: ファイル名 を書いて指定する")
+            die(
+                f"録画ファイルが {len(vs)} 個ある({'/'.join(kinds)})。会議の digesta.md の設定に video: ファイル名 を書いて指定する"
+            )
         return vs[0]
 
     @property
@@ -338,9 +450,23 @@ class Ep:
         return self.media(VIDEO_EXT)
 
     # 成果物のファイル名。設定の file_names で切り替える(例: 2026-10-02_digest.mp4 / 2026-10-02_ダイジェスト.mp4)
-    FILE_NAMES = {
-        "en": {"minutes": "summary", "image": "graphic", "movie": "digest", "thumb": "thumbnail", "chapter": "ch", "deck": "deck"},
-        "ja": {"minutes": "要約", "image": "グラレコ", "movie": "ダイジェスト", "thumb": "サムネイル", "chapter": "章", "deck": "資料"},
+    FILE_NAMES: ClassVar = {
+        "en": {
+            "minutes": "summary",
+            "image": "graphic",
+            "movie": "digest",
+            "thumb": "thumbnail",
+            "chapter": "ch",
+            "deck": "deck",
+        },
+        "ja": {
+            "minutes": "要約",
+            "image": "グラレコ",
+            "movie": "ダイジェスト",
+            "thumb": "サムネイル",
+            "chapter": "章",
+            "deck": "資料",
+        },
     }
 
     @property
@@ -376,18 +502,43 @@ class Ep:
         cuts = self.cuts(required=False)
         for i, ch in enumerate(ep.get("chapters", [])):
             ch["n"] = i + 1
-            ch.setdefault("who", ""); ch.setdefault("face", [])
-            if ch.get("color") not in ("coral", "magenta", "orange", "teal", "blue", "purple", "green"):
-                die(f"episode.yaml: {i + 1}章の color は coral/magenta/orange/teal/blue/purple/green のどれか")
-            ch["topics"] = [{"title": t["title"], "icons": t.get("icons", []), **({"slide": t["slide"]} if t.get("slide") else {}),
-                             **({"slides": t["slides"]} if t.get("slides") else {})} for t in cuts.get(i + 1, [])]
-        ep.setdefault("label", self.name); ep.setdefault("number", ""); ep.setdefault("badge", "ダイジェスト")
-        ep.setdefault("series", ""); ep.setdefault("date", "")
+            ch.setdefault("who", "")
+            ch.setdefault("face", [])
+            if ch.get("color") not in (
+                "coral",
+                "magenta",
+                "orange",
+                "teal",
+                "blue",
+                "purple",
+                "green",
+            ):
+                die(
+                    f"episode.yaml: {i + 1}章の color は coral/magenta/orange/teal/blue/purple/green のどれか"
+                )
+            ch["topics"] = [
+                {
+                    "title": t["title"],
+                    "icons": t.get("icons", []),
+                    **({"slide": t["slide"]} if t.get("slide") else {}),
+                    **({"slides": t["slides"]} if t.get("slides") else {}),
+                }
+                for t in cuts.get(i + 1, [])
+            ]
+        ep.setdefault("label", self.name)
+        ep.setdefault("number", "")
+        ep.setdefault("badge", "ダイジェスト")
+        ep.setdefault("series", "")
+        ep.setdefault("date", "")
         ep["credit"] = self.cfg["credit"]
         if self.portrait:
             ep["accent"] = self.style.get("accent", "#215496")
         # 録画がない話題のスライド(lib/slide.html)が使う、スタイルの字幕フォントと背景色
-        ep["slide_font"] = re.sub(r"\s+(Thin|Light|Regular|Medium|SemiBold|Bold|ExtraBold|Black)$", "", str(self.style.get("subtitle_font", "sans-serif")))
+        ep["slide_font"] = re.sub(
+            r"\s+(Thin|Light|Regular|Medium|SemiBold|Bold|ExtraBold|Black)$",
+            "",
+            str(self.style.get("subtitle_font", "sans-serif")),
+        )
         ep["slide_paper"] = "#" + self.paper[2:] if self.paper.startswith("0x") else self.paper
         return ep
 
@@ -406,19 +557,24 @@ class Ep:
         f = self.digest / "narration.md"
         if not f.exists():
             die("digest/narration.md がない")
-        text = re.sub(r"<!--.*?-->", "", f.read_text(encoding="utf-8"), flags=re.S)
+        text = re.sub(r"<!--.*?-->", "", f.read_text(encoding="utf-8"), flags=re.DOTALL)
         # 読み替え: プロジェクトの用語集(../digesta.md) < 会議フォルダの用語集(digesta.md) < narration.md の「## 読み」
         cards, yomi = {}, {k: r["読み"] for k, r in glossary_terms(self).items() if r.get("読み")}
-        for name, body in re.findall(r"^## +(\S+)[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M):
+        for name, body in re.findall(
+            r"^## +(\S+)[^\n]*\n(.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE
+        ):
             if name == "読み":
-                for k, v in re.findall(r"^[-*] *(.+?) *[:=>→]+ *(.+?) *$", body, re.M):
+                for k, v in re.findall(r"^[-*] *(.+?) *[:=>→]+ *(.+?) *$", body, re.MULTILINE):
                     yomi[k] = v
             else:
                 cards[name] = " ".join(body.split())
         # 自己紹介(## intro)は、オープニングのナレーションの頭で読む。書いた回だけ入る
         if "intro" in cards:
             intro = cards.pop("intro")
-            cards = {"opening": (intro + " " + cards.get("opening", "")).strip(), **{k: v for k, v in cards.items() if k != "opening"}}
+            cards = {
+                "opening": (intro + " " + cards.get("opening", "")).strip(),
+                **{k: v for k, v in cards.items() if k != "opening"},
+            }
             self.has_intro = True
         return cards, yomi
 

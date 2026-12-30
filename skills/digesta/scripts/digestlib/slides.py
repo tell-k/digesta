@@ -1,9 +1,16 @@
 """スライドの区間(録画がない話題と図解)"""
-import hashlib, json, re, shutil, urllib.error, urllib.parse, urllib.request
+
+import hashlib
+import json
+import re
+import shutil
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
-from .common import FONT_CACHE, TOYUV, ass_ts, dur_of, fresh, mark, run, sha
 from .browser import capture_html, capture_seq, html_files, media_hash, new_page
+from .common import FONT_CACHE, TOYUV, ass_ts, dur_of, fresh, mark, run, sha
 from .edit import edges, enc
 
 
@@ -13,7 +20,34 @@ def slide_name(ch, t, s=None):
     return f"t{ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
 
 
-DIAGRAM_KINDS = ("cycle", "hub", "layers", "matrix", "flow", "compare", "cards", "bars", "share", "stats", "timeline", "tree", "table", "waterfall", "line", "roadmap", "plot", "voices", "board", "funnel", "stack", "combo", "tornado", "lanes", "branch", "marks")  # 図解のスライド(assets/diagram.js が描く)
+DIAGRAM_KINDS = (
+    "cycle",
+    "hub",
+    "layers",
+    "matrix",
+    "flow",
+    "compare",
+    "cards",
+    "bars",
+    "share",
+    "stats",
+    "timeline",
+    "tree",
+    "table",
+    "waterfall",
+    "line",
+    "roadmap",
+    "plot",
+    "voices",
+    "board",
+    "funnel",
+    "stack",
+    "combo",
+    "tornado",
+    "lanes",
+    "branch",
+    "marks",
+)  # 図解のスライド(assets/diagram.js が描く)
 SLIDE_KINDS = ("text", "shot", "image", "html", *DIAGRAM_KINDS)
 
 
@@ -41,11 +75,12 @@ def slide_timing(ep, name, narr, first, last, sec=None):
 
 def sub_lines(text, width=28):
     """ナレーションの原稿を字幕の単位(2 行・1 行 width 字まで)に分ける"""
+
     def allowed(s, i):
-        return s[i] not in "、。！？!?）」』】" and s[i-1] not in "（「『【"
+        return s[i] not in "、。！？!?）」』】" and s[i - 1] not in "（「『【"
 
     def priority(s, i, target):
-        return s[i-1] not in "、。", abs(i - target)
+        return s[i - 1] not in "、。", abs(i - target)
 
     lines = []
     for sent in re.split(r"(?<=[。！？!?])(?![、。！？!?）」』】])", text):
@@ -71,7 +106,9 @@ def sub_lines(text, width=28):
     return lines
 
 
-def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None, say="", still=False):
+def render_slide(
+    ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice=None, say="", still=False
+):
     """スライドの映像の素を作る。('still', png) / ('seq', フレームのフォルダ) / ('gif', png, gif, (x, y, w, h)) と、内容のハッシュを返す。
     text / shot / image は lib/slide.html の静止画。image の gif は、静止画の #fig の位置に gif を重ねて動かす。
     html は digest/ 以下の HTML を開き、CSS アニメーション(document.getAnimations())を時刻指定で1フレームずつ撮る。
@@ -84,29 +121,63 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
     where = f"本編 {ch}-{t + 1}" + (f".{s + 1}" if s is not None else "")
     if kind == "html":
         src = ep.digest / sl["html"]
-        key = sha("html", libkey, sl, color, src.read_bytes(), round(d, 2), ep.fps, ep.full,
-                  html_files(ep, src))
+        key = sha(
+            "html",
+            libkey,
+            sl,
+            color,
+            src.read_bytes(),
+            round(d, 2),
+            ep.fps,
+            ep.full,
+            html_files(ep, src),
+        )
         fd = fdir / f"html_{tag}"
         if force or not fresh(fd / "done", key):
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
-            capture_html(ep, b, src.as_uri() + hs + f"&nd={d:.2f}", fd, d, sl.get("clock", False), still=still)
+            capture_html(
+                ep,
+                b,
+                src.as_uri() + hs + f"&nd={d:.2f}",
+                fd,
+                d,
+                sl.get("clock", False),
+                still=still,
+            )
             (fd / "done").touch()
             mark(fd / "done", key)
         return ("seq", fd), key
     if kind in DIAGRAM_KINDS:
         voice = max(d - lead - 0.6, 1.0) if voice is None else voice
         lib = ep.lib / "slide.html"
-        key = sha("diagram", libkey, sl, color, e.get("slide_font"), e.get("slide_paper"), lib.read_bytes(),
-                  round(d, 2), round(lead, 2), round(voice, 2), say, ep.fps, *([media_hash(ep, sl["marks"]["image"])] if kind == "marks" else []))
+        key = sha(
+            "diagram",
+            libkey,
+            sl,
+            color,
+            e.get("slide_font"),
+            e.get("slide_paper"),
+            lib.read_bytes(),
+            round(d, 2),
+            round(lead, 2),
+            round(voice, 2),
+            say,
+            ep.fps,
+            *([media_hash(ep, sl["marks"]["image"])] if kind == "marks" else []),
+        )
         fd = fdir / f"diagram_{tag}"
         if force or not fresh(fd / "done", key):
             if fd.exists():
                 shutil.rmtree(fd)
             fd.mkdir()
             pg = new_page(b, *ep.slide_size)
-            pg.goto(lib.as_uri() + hs + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}&say={urllib.parse.quote(say)}")
+            pg.goto(
+                lib.as_uri()
+                + hs
+                + f"&nd={d:.2f}&lead={lead:.2f}&voice={voice:.2f}&say={urllib.parse.quote(say)}"
+            )
             for x in capture_seq(ep, pg, fd, d, check=True, still=still):
                 print(f"警告: {where} の図解({kind}): {x}")
             pg.close()
@@ -114,7 +185,15 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
         return ("seq", fd), key
     png = fdir / f"slide_{tag}.png"
     img = sl.get("image")
-    key = sha("slide", libkey, sl, color, e.get("slide_font"), e.get("slide_paper"), media_hash(ep, img) if img else "")
+    key = sha(
+        "slide",
+        libkey,
+        sl,
+        color,
+        e.get("slide_font"),
+        e.get("slide_paper"),
+        media_hash(ep, img) if img else "",
+    )
     gif = img and str(img).lower().endswith(".gif")
     if force or not fresh(png, key) or (gif and not Path(str(png) + ".rect").exists()):
         sp = new_page(b, *ep.slide_size)
@@ -126,15 +205,24 @@ def render_slide(ep, b, e, ch, t, s, sl, d, libkey, fdir, force, lead=0.4, voice
         if over:
             print(f"警告: {where} のスライド({kind}): 文字を縮めても入りきっていない(箇条を減らす)")
         elif zoom < 0.8:
-            print(f"警告: {where} のスライド({kind}): 文字を {zoom:.2f} 倍に縮めている(箇条を減らすか、2 枚に分ける)")
+            print(
+                f"警告: {where} のスライド({kind}): 文字を {zoom:.2f} 倍に縮めている(箇条を減らすか、2 枚に分ける)"
+            )
         if gif:  # gif は静止画の上に重ねる。#fig の画像の位置と大きさ(object-fit: contain の実寸)を控える
             rect = sp.evaluate("""() => { const im = document.querySelector('#fig'); const r = im.getBoundingClientRect();
               const k = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight); const w = im.naturalWidth * k, h = im.naturalHeight * k;
               im.style.visibility = 'hidden'; return [r.x + (r.width - w) / 2, r.y + (r.height - h) / 2, w, h].map(Math.round); }""")
             Path(str(png) + ".rect").write_text(json.dumps(rect), encoding="utf-8")
-        sp.screenshot(path=str(png)); sp.close(); mark(png, key)
+        sp.screenshot(path=str(png))
+        sp.close()
+        mark(png, key)
     if gif:
-        return ("gif", png, ep.digest / img, json.loads(Path(str(png) + ".rect").read_text(encoding="utf-8"))), key
+        return (
+            "gif",
+            png,
+            ep.digest / img,
+            json.loads(Path(str(png) + ".rect").read_text(encoding="utf-8")),
+        ), key
     return ("still", png), key
 
 
@@ -146,8 +234,22 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     text = narr.get(name, "")
     has = bool(text) and wav.exists()
     lead, nd, d = slide_timing(ep, name, narr, first, last)
-    key = sha("slide2", ep.sub_x, Path(str(frame) + ".key").read_text(encoding="utf-8") if frame else ("full", ep.cfg["full_subs"], ep.full_ass_head), vkey, text,
-              hashlib.sha256(wav.read_bytes()).hexdigest() if has else "", ep.ass_head, ep.paper, ep.fps, first, last, round(d, 3))
+    key = sha(
+        "slide2",
+        ep.sub_x,
+        Path(str(frame) + ".key").read_text(encoding="utf-8")
+        if frame
+        else ("full", ep.cfg["full_subs"], ep.full_ass_head),
+        vkey,
+        text,
+        hashlib.sha256(wav.read_bytes()).hexdigest() if has else "",
+        ep.ass_head,
+        ep.paper,
+        ep.fps,
+        first,
+        last,
+        round(d, 3),
+    )
     lines = sub_lines(text, ep.line_width) if not ep.full or ep.cfg["full_subs"] else []
     if lines:
         key = sha(key, lines)
@@ -167,9 +269,16 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
         ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{'Full' if ep.full else 'Sub'},,0,0,0,,{{\\pos({pos})}}{x}\n"
         at += span
     (seg / f"{sn}.ass").write_text(ass, encoding="utf-8")
-    audio = ["-i", wav] if has else ["-f", "lavfi", "-t", f"{d:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
-    af = (f"[1:a]aresample=48000,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB,adelay={int(lead * 1000)}:all=1,apad[a]"
-          if has else "[1:a]anull[a]")
+    audio = (
+        ["-i", wav]
+        if has
+        else ["-f", "lavfi", "-t", f"{d:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+    )
+    af = (
+        f"[1:a]aresample=48000,loudnorm=I=-17:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB,adelay={int(lead * 1000)}:all=1,apad[a]"
+        if has
+        else "[1:a]anull[a]"
+    )
     extra, pre = [], ""
     W, H = ep.size if ep.full else (1344, 756)
     gi = 2 if ep.full else 3  # gif の入力番号(全画面では枠の画像を入れない)
@@ -181,7 +290,9 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
         layer = f"[0:v]scale={W}:{H}:flags=lanczos,format=gbrp,fps={ep.fps}"
         if vis[0] == "gif":
             x, y, w, h = vis[3]
-            if ep.full:  # 静止画は 1344x756 で描いて全画面に拡大するので、gif の位置と大きさも同じ比で
+            if (
+                ep.full
+            ):  # 静止画は 1344x756 で描いて全画面に拡大するので、gif の位置と大きさも同じ比で
                 k = W / ep.slide_size[0]
                 x, y, w, h = round(x * k), round(y * k), round(w * k), round(h * k)
             extra = ["-ignore_loop", "0", "-t", f"{d:.3f}", "-i", vis[2]]
@@ -193,18 +304,55 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     if not last:
         fx.append(f"fade=t=out:st={d - 0.2:.3f}:d=0.2:color={ep.paper}")
     layer = edges(ep, layer, specs, d, (W, H))
-    whole = ([f"fade=t=in:st=0:d=0.3:color={ep.paper}"] if first and "in" not in specs else []) + ([f"fade=t=out:st={d - 0.3:.3f}:d=0.3:color={ep.paper}"] if last and "out" not in specs else [])
+    whole = ([f"fade=t=in:st=0:d=0.3:color={ep.paper}"] if first and "in" not in specs else []) + (
+        [f"fade=t=out:st={d - 0.3:.3f}:d=0.3:color={ep.paper}"]
+        if last and "out" not in specs
+        else []
+    )
     if ep.full:  # 枠なし: スライドが画面全体。話題の中のスライドの入れ替えも、画面全体を溶かす
-        fc = (pre + layer + "".join("," + f for f in fx) + f",format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
-              + "".join(f + "," for f in whole) + f"{TOYUV}[v];{af}")
+        fc = (
+            pre
+            + layer
+            + "".join("," + f for f in fx)
+            + f",format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
+            + "".join(f + "," for f in whole)
+            + f"{TOYUV}[v];{af}"
+        )
         frame_in = []
     else:
-        fc = (pre + layer + "".join("," + f for f in fx) + f",pad=1920:1080:44:104:color={ep.paper}[pv];"
-              f"[pv][2:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
-              + "".join(f + "," for f in whole) + f"{TOYUV}[v];{af}")
+        fc = (
+            pre
+            + layer
+            + "".join("," + f for f in fx)
+            + f",pad=1920:1080:44:104:color={ep.paper}[pv];"
+            f"[pv][2:v]overlay=0:0:format=gbrp,format=rgb24,subtitles=seg/{sn}.ass:fontsdir={FONT_CACHE},format=rgb24,"
+            + "".join(f + "," for f in whole)
+            + f"{TOYUV}[v];{af}"
+        )
         frame_in = ["-i", frame]
-    run(["ffmpeg", "-v", "error", "-y", *vin, *audio, *frame_in, *extra,
-         "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{d:.3f}", *enc(ep), out], cwd=ep.work)
+    run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            *vin,
+            *audio,
+            *frame_in,
+            *extra,
+            "-filter_complex",
+            fc,
+            "-map",
+            "[v]",
+            "-map",
+            "[a]",
+            "-t",
+            f"{d:.3f}",
+            *enc(ep),
+            out,
+        ],
+        cwd=ep.work,
+    )
     mark(out, key)
     return d, True
 
