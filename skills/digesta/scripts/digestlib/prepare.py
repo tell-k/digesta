@@ -4,9 +4,18 @@ import json, math, re, shutil, subprocess, urllib.error, urllib.parse, urllib.re
 from .common import AUDIO_EXT, FONT_CACHE, SKILL, VIDEO_EXT, die, dur_of, icon_source, run, sha, ts
 
 
+def font_path(fn):
+    """FONT_CACHE の直下のファイル。フォルダの区切りを含む名前は、キャッシュの外を読み書きできてしまうので止める"""
+    if not isinstance(fn, str) or not re.fullmatch(r"[A-Za-z0-9_-]+(\[[A-Za-z0-9,]+\])?\.(ttf|otf)", fn):
+        die(f"フォントのファイル名が正しくない: {fn!r}(英数字と _ - だけの .ttf か .otf。フォルダは書けない)")
+    return FONT_CACHE / fn
+
+
 def fetch_font(gdir, fn):
     """google/fonts の ofl/<gdir>/<fn> を FONT_CACHE に取る"""
-    p = FONT_CACHE / fn
+    if not isinstance(gdir, str) or not re.fullmatch(r"[a-z0-9]+", gdir):
+        die(f"フォントのフォルダ名が正しくない: {gdir!r}(google/fonts の ofl/ の下のフォルダ名。英小文字と数字だけ)")
+    p = font_path(fn)
     if p.exists() and p.stat().st_size > 100_000:
         return p
     for _ in range(3):
@@ -43,7 +52,7 @@ def ensure_fonts(fonts):
     [フォルダ, family, 太さ, 可変フォントのファイル名](google/fonts に可変フォントしかないとき。その太さの静的なファイルを作る)"""
     FONT_CACHE.mkdir(parents=True, exist_ok=True)
     for fn, (gdir, fam, w, *var) in fonts.items():
-        p = FONT_CACHE / fn
+        p = font_path(fn)
         if p.exists() and p.stat().st_size > 100_000:
             continue
         if var:
