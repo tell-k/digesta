@@ -409,10 +409,9 @@ def capture_seq(ep, pg, fd, d, check=False, clock=False, alpha=False, still=Fals
         pg.evaluate("ms => window.__seek(ms)", ms)
         if seek:
             pg.evaluate("async ms => { await window.SEEK(ms); }", ms)
-            if not clock:
-                pg.evaluate(
-                    "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
-                )
+            pg.evaluate(
+                "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+            )
         if alpha:
             png = fd / f"{i:05d}.png"
             pg.screenshot(path=str(png), type="png", omit_background=True)

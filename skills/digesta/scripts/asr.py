@@ -1095,8 +1095,6 @@ def main():
                 import difflib
 
                 def sim(w, h=h):
-                    if not w:
-                        return 1.0
                     best = 0.0
                     for L in (len(w) - 1, len(w), len(w) + 1):
                         for i in range(max(1, len(h) - L + 1)):

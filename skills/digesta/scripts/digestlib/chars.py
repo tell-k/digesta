@@ -236,7 +236,7 @@ def wipe_sprites(ep, d):
     )
     sd = d / "sprites"
     sd.mkdir(exist_ok=True)
-    if fresh(sd / "sprites", key):
+    if fresh(sd / "sheet.png", key):
         return
     base = Image.open(d / "base.jpg").convert("RGB")
     var = {n: Image.open(d / f"{n}.jpg").convert("RGB").resize(base.size) for n in WIPE_VARIANTS}
@@ -286,7 +286,7 @@ def wipe_sprites(ep, d):
             out.save(sd / f"{mo}_{eye}.png")
             sheet.paste(out.convert("RGB").resize((200, 200)), (i * 200, j * 200))
     sheet.save(sd / "sheet.png")
-    mark(sd / "sprites", key)
+    mark(sd / "sheet.png", key)
     (sd / "sprites.key").write_text(key, encoding="utf-8")
 
 
