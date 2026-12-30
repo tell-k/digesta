@@ -74,12 +74,12 @@ def canon_url(u):
     WHATWG が IPv4 として読むが Python では読めない数字のホスト(0x7f.1 / 2130706433 / 0127.0.0.1 など)は止める"""
     if not u or any(c == "\\" or ord(c) <= 0x20 or ord(c) >= 0x7F for c in u):
         return None
-    s = urllib.parse.urlsplit(u)
-    if s.scheme not in ("http", "https") or "@" in s.netloc or "%" in s.netloc:
-        return None
     try:
+        s = urllib.parse.urlsplit(u)
         host, port = s.hostname, s.port
     except ValueError:
+        return None
+    if s.scheme not in ("http", "https") or "@" in s.netloc or "%" in s.netloc:
         return None
     if not host:
         return None

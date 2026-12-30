@@ -65,10 +65,10 @@ def check_slides(slides, heading=True):
     """[(場所, スライド)] の筋の警告を一覧で返す"""
     warns, run, prev = [], 0, None
     for where, sl in slides:
-        kind = sl.get("kind", "text") if sl else None
+        kind = sl.get("kind", "text") if sl is not None else None
         run = run + 1 if kind and kind == prev else 1
         prev = kind
-        if not sl:
+        if sl is None:
             continue
         if run == 3 and kind in ("text", *DIAGRAM_KINDS):
             warns.append(f"{where}: {kind} が 3 枚続いている(中身の形に合う別の型がないか見直す)")
@@ -94,7 +94,7 @@ def headings(cuts):
     return [
         f"  {name:<8} {plain(sl.get('heading') or sl.get('title')) or '(見出しなし)'}"
         for name, sl in story_slides(cuts)
-        if sl
+        if sl is not None
     ]
 
 

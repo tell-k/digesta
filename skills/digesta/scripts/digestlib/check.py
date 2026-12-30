@@ -264,7 +264,7 @@ def check_diagram(sl):
         if any(r.get("so") for r in rows) and not is_text(t.get("so")):
             warns.append("table.so(右端の列の見出し。例 言えること)がない")
         if any(
-            str(c).strip() in "◎○△×" for r in rows for c in (r.get("cells") or []) if c
+            str(c).strip() in tuple("◎○△×") for r in rows for c in (r.get("cells") or []) if c
         ) and not any(m in str(sl.get("note")) for m in "◎○△×"):
             warns.append(
                 "table に ◎○△× があるが、note に印の意味がない(例 ◎ 1か月以内に効果が出る)"
@@ -959,12 +959,14 @@ def cmd_plan(ep, a):
             "" if name in ready else "*",
         )  # 0.5 は声の前の間、0.7 はアニメーションの余り(実測の平均)
 
-    total, rows = 0.0, []
+    total, talk, rows = 0.0, 0.0, []
 
     def add(name, d, how=""):
-        nonlocal total
+        nonlocal total, talk
         rows.append(f"  {ts(total):>8}  {name:<10} {d:5.1f}s{how}")
         total += d
+        if re.fullmatch(r"t\d+(_\d+)?", name):
+            talk += d
 
     if ep.card_on("opening"):
         d, how = card_len("opening", 0.7)
@@ -1004,9 +1006,6 @@ def cmd_plan(ep, a):
     if heads := headings(cuts):
         print("見出しの列(続けて読んで、話が飛ばないか確かめる):")
         print("\n".join(heads))
-    talk = sum(
-        float(r.split()[2].rstrip("s*")) for r in rows if re.fullmatch(r"t\d+(_\d+)?", r.split()[1])
-    )
     print(
         f"見積もり: 全体 {ts(total)}(本編 {ts(talk)}、カード {ts(total - talk)})。* は音声未生成のため文字数からの推定(±15%)"
     )

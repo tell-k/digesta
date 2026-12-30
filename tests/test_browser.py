@@ -403,6 +403,7 @@ class TestCanonUrl:
             ("http://example.com:99999/", None),
             ("http:///path", None),
             ("http://[v1.a:b]/", None),
+            ("http://[zz]/", None),
             ("http://0x7f.1/", None),
             ("http://2130706433/", None),
         ],
