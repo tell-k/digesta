@@ -1,0 +1,28 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: lint
+        run: uvx ruff@0.17.8 check .
+      - name: format
+        run: uvx ruff@0.17.8 format --check .
+      - name: 単体テスト(カバレッジ 100% 未満なら失敗)
+        run: >-
+          uv run --no-project
+          --with pytest --with pytest-cov --with pyyaml --with playwright --with pillow
+          --with numpy --with fonttools --with python-pptx --with pykakasi
+          python -m pytest --cov
