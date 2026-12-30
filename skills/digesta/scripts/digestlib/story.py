@@ -4,7 +4,7 @@ import json
 import re
 import shutil
 
-from .common import die
+from .common import die, report
 from .slides import DIAGRAM_KINDS, render_slide, slide_name, slide_timing, topic_slides
 
 DATA_KINDS = (
@@ -108,13 +108,7 @@ def cmd_storyboard(ep, a):
     from .prepare import sync_lib
 
     ep.need_digest()
-    errs, warns = check_texts(ep, narration=False)
-    for x in warns:
-        print("注意:", x)
-    for x in errs:
-        print("誤り:", x)
-    if errs:
-        die(f"{len(errs)} 件の誤りを直してから storyboard を実行する")
+    report(*check_texts(ep, narration=False), "storyboard を実行する")
     e, cuts = ep.episode(), ep.cuts()
     items = [
         (n, t, s, sl)

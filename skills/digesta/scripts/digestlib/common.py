@@ -120,13 +120,25 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
 CPS = 6.2  # 日本語の読み上げは、等倍で 1 秒 6 文字強。音声がまだないときの尺の見積もりに使う
+CHAPTER_COLORS = ("coral", "magenta", "orange", "teal", "blue", "purple", "green")  # 章に使える色
 
 
 def die(msg):
     sys.exit("エラー: " + msg)
 
 
-def run(cmd, cwd=None):
+def report(errs, warns, then):
+    """検査の注意と誤りを表示し、誤りがあれば止める。then は「直してから」に続ける文言"""
+    for w in warns:
+        print("注意:", w)
+    for x in errs:
+        print("誤り:", x)
+    if errs:
+        die(f"{len(errs)} 件の誤りを直してから {then}")
+
+
+def run(cmd, cwd=None, check=True):
+    """コマンドを実行して結果を返す。check=False なら、失敗しても止めずに結果を返す"""
     r = subprocess.run(
         [str(c) for c in cmd],
         capture_output=True,
@@ -136,9 +148,29 @@ def run(cmd, cwd=None):
         check=False,
         cwd=cwd,
     )
-    if r.returncode:
+    if check and r.returncode:
         die("コマンド失敗: " + " ".join(str(c) for c in cmd[:6]) + " …\n" + r.stderr[-3000:])
     return r
+
+
+def grab_frame(src, t, out, vf=None):
+    """src の t 秒のフレームを 1 枚、out に書き出す。vf を渡すと、そのフィルタを掛ける"""
+    run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-ss",
+            t,
+            "-i",
+            src,
+            "-frames:v",
+            "1",
+            *(["-vf", vf] if vf else []),
+            "-y",
+            out,
+        ]
+    )
 
 
 def dur_of(p):
@@ -224,6 +256,9 @@ def fresh(path, key):
 
 
 def mark(path, key):
+    """path を key の入力から作ったと記録する。path がなければ、目印として空のファイルを作る"""
+    if not Path(path).exists():
+        Path(path).touch()
     Path(str(path) + ".key").write_text(key, encoding="utf-8")
 
 
@@ -504,15 +539,7 @@ class Ep:
             ch["n"] = i + 1
             ch.setdefault("who", "")
             ch.setdefault("face", [])
-            if ch.get("color") not in (
-                "coral",
-                "magenta",
-                "orange",
-                "teal",
-                "blue",
-                "purple",
-                "green",
-            ):
+            if ch.get("color") not in CHAPTER_COLORS:
                 die(
                     f"episode.yaml: {i + 1}章の color は coral/magenta/orange/teal/blue/purple/green のどれか"
                 )

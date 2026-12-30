@@ -3,9 +3,7 @@
 import math
 import re
 import shutil
-import urllib.error
 import urllib.parse
-import urllib.request
 from functools import cache
 from pathlib import Path
 
@@ -146,6 +144,30 @@ def enc(ep):
         "-ac",
         "2",
     ]
+
+
+def write_seg(ep, inputs, fc, d, out):
+    """入力とフィルタ(映像 [v]、音 [a])から、長さ d 秒の区切りを 1 本書き出す"""
+    run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            *inputs,
+            "-filter_complex",
+            fc,
+            "-map",
+            "[v]",
+            "-map",
+            "[a]",
+            "-t",
+            f"{d:.3f}",
+            *enc(ep),
+            out,
+        ],
+        cwd=ep.work,
+    )
 
 
 def transition(spec, side="join"):
@@ -445,7 +467,6 @@ def render_overlay(ep, browser, item, force):
             item.get("clock", False),
             alpha=True,
         )
-        (fd / "done").touch()
         mark(fd / "done", key)
     return fd
 
@@ -569,25 +590,6 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         f"{base}format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]"
     )
     fc.append("[ca]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB[a]")
-    run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            *inputs,
-            "-filter_complex",
-            ";".join(fc),
-            "-map",
-            "[v]",
-            "-map",
-            "[a]",
-            "-t",
-            f"{end:.3f}",
-            *enc(ep),
-            out,
-        ],
-        cwd=ep.work,
-    )
+    write_seg(ep, inputs, ";".join(fc), end, out)
     mark(out, key)
     return end, True

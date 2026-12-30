@@ -6,7 +6,6 @@ import itertools
 import math
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -14,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from .common import die
+from .common import die, report, run
 from .slides import DIAGRAM_KINDS
 
 W, H, M = 960, 540, 44  # 16:9 のスライドと左右の余白
@@ -1831,13 +1830,7 @@ def cmd_deck(ep, a):
         d = yaml.safe_load(src.read_text(encoding="utf-8"))
     except yaml.YAMLError as x:
         die(f"deck.yaml が YAML として読めない: {x}")
-    errs, warns = check_deck(d)
-    for x in warns:
-        print("注意:", x)
-    if errs:
-        for x in errs:
-            print("誤り:", x)
-        die(f"{len(errs)} 件の誤りを直してから deck を実行する")
+    report(*check_deck(d), "deck を実行する")
     prs = Presentation()
     prs.slide_width, prs.slide_height = Pt(W), Pt(H)
     accent = str(
@@ -1915,7 +1908,7 @@ def cmd_deck(ep, a):
             set_theme(prs, accent, "Hiragino Kaku Gothic ProN")
         prs.save(Path(tmp) / out.name)
         # 開いている LibreOffice とぶつからないよう、設定の置き場所を分ける
-        r = subprocess.run(
+        r = run(
             [
                 soffice,
                 f"-env:UserInstallation={(Path(tmp) / 'lo').as_uri()}",
@@ -1923,14 +1916,10 @@ def cmd_deck(ep, a):
                 "--convert-to",
                 "pdf",
                 "--outdir",
-                str(ep.out),
-                str(Path(tmp) / out.name),
+                ep.out,
+                Path(tmp) / out.name,
             ],
-            capture_output=True,
             check=False,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
         )
     if not pdf.exists():
         die("PDF の変換に失敗した(pptx はできている)\n" + r.stderr[-1000:])

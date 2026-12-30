@@ -4,14 +4,12 @@ import hashlib
 import json
 import re
 import shutil
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from .browser import capture_html, capture_seq, html_files, media_hash, new_page
-from .common import FONT_CACHE, TOYUV, ass_ts, dur_of, fresh, mark, run, sha
-from .edit import edges, enc
+from .common import FONT_CACHE, TOYUV, ass_ts, dur_of, fresh, mark, sha
+from .edit import edges, write_seg
 
 
 def slide_name(ch, t, s=None):
@@ -146,7 +144,6 @@ def render_slide(
                 sl.get("clock", False),
                 still=still,
             )
-            (fd / "done").touch()
             mark(fd / "done", key)
         return ("seq", fd), key
     if kind in DIAGRAM_KINDS:
@@ -181,7 +178,6 @@ def render_slide(
             for x in capture_seq(ep, pg, fd, d, check=True, still=still):
                 print(f"警告: {where} の図解({kind}): {x}")
             pg.close()
-            (fd / "done").touch()
             mark(fd / "done", key)
         return ("seq", fd), key
     png = fdir / f"slide_{tag}.png"
@@ -227,6 +223,17 @@ def render_slide(
     return ("still", png), key
 
 
+def sub_events(lines, at, nd, d, style, pos):
+    """字幕の行を at 秒から nd 秒のあいだに文字数で按分し、.ass の Dialogue の行にして返す。終わりは d 秒の手前で切る"""
+    total_chars = sum(len(x) for x in lines) or 1
+    out = ""
+    for x in lines:
+        span = nd * len(x) / total_chars
+        out += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{style},,0,0,0,,{{\\pos({pos})}}{x}\n"
+        at += span
+    return out
+
+
 def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, force, topic):
     """録画がない話題のスライド 1 枚: 映像の素を枠に入れ、ナレーションを声と字幕にする。
     話題の最初のスライドは画面全体をフェードインし、最後のスライドは画面全体をフェードアウトする。間のスライドは枠を残し、中身だけを入れ替える"""
@@ -261,14 +268,14 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
     out = seg / f"{sn}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
-    ass = ep.full_ass_head if ep.full else ep.ass_head
-    total_chars = sum(len(x) for x in lines) or 1
-    at = lead
-    for x in lines:  # 字幕の表示時間は文字数で按分する
-        span = nd * len(x) / total_chars
-        pos = ep.full_pos if ep.full else f"{ep.sub_x},972"
-        ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{'Full' if ep.full else 'Sub'},,0,0,0,,{{\\pos({pos})}}{x}\n"
-        at += span
+    ass = (ep.full_ass_head if ep.full else ep.ass_head) + sub_events(
+        lines,
+        lead,
+        nd,
+        d,
+        "Full" if ep.full else "Sub",
+        ep.full_pos if ep.full else f"{ep.sub_x},972",
+    )
     (seg / f"{sn}.ass").write_text(ass, encoding="utf-8")
     audio = (
         ["-i", wav]
@@ -331,29 +338,7 @@ def build_slide_seg(ep, ch, t, s, frame, vis, vkey, seg, narr, first, last, forc
             + f"{TOYUV}[v];{af}"
         )
         frame_in = ["-i", frame]
-    run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            *vin,
-            *audio,
-            *frame_in,
-            *extra,
-            "-filter_complex",
-            fc,
-            "-map",
-            "[v]",
-            "-map",
-            "[a]",
-            "-t",
-            f"{d:.3f}",
-            *enc(ep),
-            out,
-        ],
-        cwd=ep.work,
-    )
+    write_seg(ep, [*vin, *audio, *frame_in, *extra], fc, d, out)
     mark(out, key)
     return d, True
 

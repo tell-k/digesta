@@ -5,9 +5,7 @@ import ipaddress
 import math
 import re
 import socket
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from .common import die

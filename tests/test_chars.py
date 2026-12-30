@@ -70,11 +70,13 @@ class TestGeminiImage:
         """gemini_post の代わり。渡した応答を返し、送った本文を記録する"""
 
         def fake(res):
-            from digestlib import chars
+            from digestlib import narration
 
             bodies = []
             monkeypatch.setattr(
-                chars, "gemini_post", lambda url, body, what, timeout: bodies.append(body) or res
+                narration,
+                "gemini_post",
+                lambda url, body, what, timeout: bodies.append(body) or res,
             )
             return bodies
 

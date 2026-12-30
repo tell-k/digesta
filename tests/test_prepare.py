@@ -65,6 +65,9 @@ def run(monkeypatch, mod):
                 write(cmd[-1])
 
         monkeypatch.setattr(mod, "run", run)
+        monkeypatch.setattr(
+            "digestlib.common.run", run
+        )  # フレームを抜く ffmpeg は common.grab_frame が呼ぶ
         return calls
 
     return fake

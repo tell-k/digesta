@@ -346,7 +346,7 @@ class TestBuildSlideSeg:
     @pytest.fixture
     def ffmpeg(self, monkeypatch, tmp_path):
         """ffmpeg と ffprobe の代わり。呼ばれたコマンドを控え、出力のファイルを書く"""
-        from digestlib import slides
+        from digestlib import edit, slides
 
         calls = []
 
@@ -355,7 +355,7 @@ class TestBuildSlideSeg:
             Path(cmd[-1]).write_bytes(b"mkv")
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        monkeypatch.setattr(slides, "run", fake)
+        monkeypatch.setattr(edit, "run", fake)
         monkeypatch.setattr(slides, "dur_of", lambda p: 3.0)
         monkeypatch.setattr(slides, "FONT_CACHE", tmp_path / "fonts")
         return calls

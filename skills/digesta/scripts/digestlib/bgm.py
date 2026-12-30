@@ -1,8 +1,6 @@
 """BGM"""
 
-import functools
 import math
-import operator
 import shutil
 from pathlib import Path
 
@@ -45,7 +43,7 @@ def cmd_bgm(ep, a, need=420):
         if n == 1:
             shutil.copy(src, long)
         else:  # つなぎ目をクロスフェードして必要な長さまで伸ばす
-            ins = functools.reduce(operator.iadd, (["-i", src] for _ in range(n)), [])
+            ins = ["-i", src] * n
             fc, prev = [], "[0:a]"
             for i in range(1, n):
                 fc.append(f"{prev}[{i}:a]acrossfade=d=4:c1=tri:c2=tri[x{i}]")

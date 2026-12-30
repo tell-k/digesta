@@ -8,9 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.error
 import urllib.parse
-import urllib.request
 
 from .bgm import cmd_bgm
 from .browser import browser
@@ -25,19 +23,20 @@ from .common import (
     TAG,
     TOYUV,
     VIDEO_EXT,
-    ass_ts,
     caption_cues,
     die,
     dur_of,
     fresh,
     glossary,
+    grab_frame,
     mark,
+    report,
     run,
     sha,
     ts,
     write_captions,
 )
-from .edit import build_topic, enc
+from .edit import build_topic, write_seg
 from .narration import cmd_narration, gemini_key_source
 from .prepare import ep_slice, sync_lib
 from .slides import (
@@ -47,6 +46,7 @@ from .slides import (
     slide_name,
     slide_seg_name,
     slide_timing,
+    sub_events,
     sub_lines,
     topic_slides,
 )
@@ -54,13 +54,7 @@ from .slides import (
 
 def cmd_video(ep, a):
     ep.need_digest()
-    errs, warns = check_texts(ep)
-    for w in warns:
-        print("注意:", w)
-    if errs:
-        for x in errs:
-            print("誤り:", x)
-        die(f"{len(errs)} 件の誤りを直してから video を実行する(digest.py plan で確かめられる)")
+    report(*check_texts(ep), "video を実行する(digest.py plan で確かめられる)")
     libkey = sync_lib(ep)
     e = ep.episode()
     libkey = sha(
@@ -242,17 +236,12 @@ def cmd_video(ep, a):
             if csubs:
                 # ナレーションの字幕: カードを 88% に縮めて上に寄せ、下にできた帯に出す(カードの文字と重ならない)
                 # layout: full か card_subs_overlay では縮めず、本編と同じ白い縁取りの字幕をカードの上に重ねる
-                total_chars = sum(len(x) for x in lines) or 1
-                ass, at = (ep.full_ass_head if ep.card_overlay else ep.card_ass_head), 0.5
-                for x in lines:
-                    span = nd * len(x) / total_chars
-                    style_, pos = (
-                        ("Full", card_sub_pos(ep, name))
-                        if ep.card_overlay
-                        else ("Narr", "960,1015")
-                    )
-                    ass += f"Dialogue: 0,{ass_ts(at)},{ass_ts(min(at + span, d - 0.05))},{style_},,0,0,0,,{{\\pos({pos})}}{x}\n"
-                    at += span
+                style_, pos = (
+                    ("Full", card_sub_pos(ep, name)) if ep.card_overlay else ("Narr", "960,1015")
+                )
+                ass = (ep.full_ass_head if ep.card_overlay else ep.card_ass_head) + sub_events(
+                    lines, 0.5, nd, d, style_, pos
+                )
                 (seg / f"c_{name}.ass").write_text(ass, encoding="utf-8")
                 shrink = (
                     ""
@@ -284,30 +273,12 @@ def cmd_video(ep, a):
                 vf = f"{base}[b];[2:v]format=rgba,fade=t=out:st={1 / ep.fps:.4f}:d=0.5:alpha=1[th];[b][th]overlay=eof_action=pass:format=gbrp,format=rgb24,{TOYUV}[v]"
             else:
                 vf = f"{base},fade=t=in:st=0:d=0.3:color={ep.paper},{TOYUV}[v]"
-            run(
-                [
-                    "ffmpeg",
-                    "-v",
-                    "error",
-                    "-y",
-                    "-framerate",
-                    ep.fps,
-                    "-i",
-                    fd / "%05d.jpg",
-                    *audio,
-                    *thumb_in,
-                    "-filter_complex",
-                    f"{vf};{af}",
-                    "-map",
-                    "[v]",
-                    "-map",
-                    "[a]",
-                    "-t",
-                    f"{d:.3f}",
-                    *enc(ep),
-                    out,
-                ],
-                cwd=ep.work,
+            write_seg(
+                ep,
+                ["-framerate", ep.fps, "-i", fd / "%05d.jpg", *audio, *thumb_in],
+                f"{vf};{af}",
+                d,
+                out,
             )
             shutil.rmtree(fd)
             mark(out, key)
@@ -403,14 +374,7 @@ def cmd_video(ep, a):
                 f"ワイプの画像がまだない。先に digest.py wipe {ep.root} を実行する(設定 wipe: {ep.cfg['wipe']})"
             )
         # 口の形に使う、ナレーションの拍ごとの母音(asr.py visemes。音声が同じなら作り直さない)
-        r = subprocess.run(
-            ["uv", "run", str(SKILL / "scripts" / "asr.py"), "visemes", str(ep.root)],
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        r = run(["uv", "run", SKILL / "scripts" / "asr.py", "visemes", ep.root], check=False)
         print(
             r.stdout.strip().splitlines()[-1]
             if r.returncode == 0 and r.stdout.strip()
@@ -465,7 +429,7 @@ def cmd_video(ep, a):
         ]
     )
     # 検査: 音声パケットの時刻が連続か(末尾の 1 個以外はすべて 1024 サンプル間隔のはず)
-    pk = subprocess.run(
+    pk = run(
         [
             "ffprobe",
             "-v",
@@ -476,13 +440,9 @@ def cmd_video(ep, a):
             "packet=pts",
             "-of",
             "csv=p=0",
-            str(tmp),
+            tmp,
         ],
-        capture_output=True,
         check=False,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
     ).stdout.split()
     pts = [int(x.strip(",")) for x in pk if x.strip(",").lstrip("-").isdigit()]
     bad = sum(1 for x, y in itertools.pairwise(pts) if y - x != 1024)
@@ -492,23 +452,9 @@ def cmd_video(ep, a):
         )
 
     # 検査: 区切りを順に並べた音(時刻を無視)と、完成動画の音の長さが合うか。声が捨てられていれば合わない
-    def nsamp(args):
-        r = subprocess.run(
-            ["ffmpeg", "-v", "error", *args, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
-            capture_output=True,
-            check=False,
-        ).stdout
-        return len(r) // 2 / 8000
-
-    got = nsamp(["-i", str(tmp)])
-    if abs(total - got) > 0.1:
-        sys.exit(
-            f"完成動画の音の長さ({got:.2f}s)が映像の長さ({total:.2f}s)と合いません。結合で音が欠けたかずれています: {tmp}"
-        )
-
-    # 検査: 時刻どおりに組み直しても音量の並びが変わらないか(時刻を信じる配布先での聞こえ方の模擬)
-    def prof(extra):
-        r = subprocess.run(
+    def pcm(extra):
+        """完成動画の音を、8kHz モノラルの s16le のバイト列で返す"""
+        return subprocess.run(
             [
                 "ffmpeg",
                 "-v",
@@ -528,13 +474,23 @@ def cmd_video(ep, a):
             capture_output=True,
             check=False,
         ).stdout
+
+    raw = pcm([])
+    got = len(raw) // 2 / 8000
+    if abs(total - got) > 0.1:
+        sys.exit(
+            f"完成動画の音の長さ({got:.2f}s)が映像の長さ({total:.2f}s)と合いません。結合で音が欠けたかずれています: {tmp}"
+        )
+
+    # 検査: 時刻どおりに組み直しても音量の並びが変わらないか(時刻を信じる配布先での聞こえ方の模擬)
+    def prof(r):
         import array
 
         x = array.array("h", r[: len(r) // 2 * 2])
         h = 2000
         return [sum(abs(v) for v in x[k : k + h]) / h for k in range(0, len(x) - h + 1, h)]
 
-    p0, p1 = prof([]), prof(["-af", "aresample=async=1:first_pts=0"])
+    p0, p1 = prof(raw), prof(pcm(["-af", "aresample=async=1:first_pts=0"]))
     lost = sum(1 for u, v in zip(p0, p1) if u > 300 and v < u * 0.3)
     if lost or abs(len(p0) - len(p1)) > 4:
         sys.exit(
@@ -544,29 +500,26 @@ def cmd_video(ep, a):
     shutil.copy(tmp, ep.movie)
     write_captions(ep.movie, cues)  # 焼き込んだ字幕と同じ文と時刻
     if "c_opening" not in order:
-        run(["ffmpeg", "-v", "error", "-ss", "1", "-i", tmp, "-frames:v", "1", "-y", ep.thumb])
+        grab_frame(tmp, "1", ep.thumb)
     elif (ep.work / "thumb.png").exists():
         shutil.copy(ep.work / "thumb.png", ep.thumb)  # Slack などに動画と一緒に添える用
     (ep.work / "timeline.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"作り直した部分: {', '.join(made) or 'なし(結合のみ)'}")
-    lu = subprocess.run(
+    lu = run(
         [
             "ffmpeg",
             "-hide_banner",
             "-i",
-            str(ep.movie),
+            ep.movie,
+            "-vn",
             "-af",
             "ebur128=peak=true:framelog=quiet",
             "-f",
             "null",
             "-",
         ],
-        capture_output=True,
         check=False,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
     ).stderr
     m = re.search(r"I:\s+(-?[\d.]+) LUFS[\s\S]*?Peak:\s+(-?[\d.]+) dBFS", lu[lu.rfind("Summary") :])
     print(

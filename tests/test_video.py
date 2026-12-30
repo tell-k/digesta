@@ -68,7 +68,9 @@ def world(monkeypatch):
         w.browsers += 1
         return SimpleNamespace(stop=lambda: None), SimpleNamespace(close=lambda: None), w.page
 
-    def run(cmd, cwd=None):
+    def run(cmd, cwd=None, check=True):
+        if not check:  # 失敗しても止めない実行(母音、パケットの時刻、音量)は、答えだけ返す
+            return sub_run(cmd)
         w.runs.append(cmd)
         cmd[-1].write_bytes(b"mkv")
 
@@ -93,6 +95,8 @@ def world(monkeypatch):
     monkeypatch.setattr(video, "build_topic", lambda *a: (4.0, w.did))
     monkeypatch.setattr(video, "dur_of", lambda f: 2.0)
     monkeypatch.setattr(video, "run", run)
+    monkeypatch.setattr("digestlib.edit.run", run)  # カードの区切りは edit.write_seg が書き出す
+    monkeypatch.setattr("digestlib.common.run", run)  # サムネイルは common.grab_frame が抜く
     monkeypatch.setattr(video, "cmd_bgm", lambda ep, a, need: w.bgm)
     monkeypatch.setattr(video, "render_wipe", lambda ep, *a: (ep.work / "wipe.mov", "W-40", "H-40"))
     monkeypatch.setattr(

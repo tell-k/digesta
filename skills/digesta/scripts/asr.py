@@ -342,15 +342,30 @@ def glossary_terms(root):
 
 def prompt_of(root):
     """固有名詞のヒント。用語集の表記 + 会議の設定 asr_prompt(digesta.md。以前の置き場所 digest/rules.md も読む)"""
+    from digestlib.common import frontmatter
+
     own = None
     for f in (root / "digest/rules.md", root / "digesta.md"):
-        if f.exists():
-            m = re.match(r"^---\n(.*?)\n---\n", f.read_text(encoding="utf-8"), re.DOTALL)
-            if m:
-                own = (yaml.safe_load(m.group(1)) or {}).get("asr_prompt", own)
+        own = frontmatter(f).get("asr_prompt", own)
     # Whisper が使うのは末尾の約 220 トークンだけ。会議の asr_prompt を最後に置き、重なる語は除く
     terms = [t for t in glossary_terms(root) if t not in (own or "")]
     return "、".join(terms) + "。" + (own or "") if terms else own
+
+
+def seg_line(s):
+    """発話 1 件を「開始-終了 話者: 文」の 1 行にする(話者は分かっているときだけ)"""
+    return f"{s['start']:8.2f}-{s['end']:8.2f} {s['who'] + ': ' if s.get('who') else ''}{s['text']}"
+
+
+def save_win(work, a, b, out, hint=""):
+    """区間 a-b の発話を work/win の json と txt に書き、件数(--print なら全文)を表示する。hint は件数の後ろに続ける案内"""
+    (work / "win" / f"{a}.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    txt = work / "win" / f"{a}-{b}.txt"
+    txt.write_text("".join(seg_line(s) + "\n" for s in out), encoding="utf-8")
+    if "--print" in sys.argv:
+        show(work, [str(a)])
+    else:
+        print(f"{a}-{b}: {len(out)} 文 → {txt}{hint}")
 
 
 def show(work, starts):
@@ -366,9 +381,7 @@ def show(work, starts):
         print(f"=== {a}" + (f" ({lo:g}-{hi:g})" if lo is not None else ""))
         for s in json.loads((work / "win" / f"{a}.json").read_text(encoding="utf-8")):
             if lo is None or (s["end"] >= lo and s["start"] <= hi):
-                print(
-                    f"{s['start']:8.2f}-{s['end']:8.2f} {s['who'] + ': ' if s.get('who') else ''}{s['text']}"
-                )
+                print(seg_line(s))
 
 
 def norm(t):
@@ -814,20 +827,7 @@ def main():
                     for s, e, who, t in caps
                     if e >= a and s <= b
                 ]
-                (work / "win" / f"{a}.json").write_text(
-                    json.dumps(out, ensure_ascii=False), encoding="utf-8"
-                )
-                (work / "win" / f"{a}-{b}.txt").write_text(
-                    "".join(
-                        f"{s['start']:8.2f}-{s['end']:8.2f} {s['who'] + ': ' if s['who'] else ''}{s['text']}\n"
-                        for s in out
-                    ),
-                    encoding="utf-8",
-                )
-                if "--print" in sys.argv:
-                    show(work, [str(a)])
-                else:
-                    print(f"{a}-{b}: {len(out)} 文 → {work / 'win' / f'{a}-{b}.txt'}")
+                save_win(work, a, b, out)
             return
         hint = prompt_of(root)
         for w in args:
@@ -869,20 +869,8 @@ def main():
                 }
                 for s in segs
             ]
-            (work / "win" / f"{a}.json").write_text(
-                json.dumps(out, ensure_ascii=False), encoding="utf-8"
-            )
-            (work / "win" / f"{a}-{b}.txt").write_text(
-                "".join(f"{s['start']:8.2f}-{s['end']:8.2f} {s['text']}\n" for s in out),
-                encoding="utf-8",
-            )
             wav.unlink()
-            if "--print" in sys.argv:
-                show(work, [str(a)])
-            else:
-                print(
-                    f"{a}-{b}: {len(out)} 文 → {work / 'win' / f'{a}-{b}.txt'}(find <語> で探す、show {a} <a-b> で範囲を読む)"
-                )
+            save_win(work, a, b, out, f"(find <語> で探す、show {a} <a-b> で範囲を読む)")
     elif cmd == "visemes":
         made = []
         for wav in sorted((work / "narr").glob("*.wav")):
@@ -919,32 +907,21 @@ def main():
     elif cmd == "find":
         words = [w for w in args if not w.startswith("--")]
         hits = 0
-        for f in sorted((work / "win").glob("*.json"), key=lambda p: int(p.stem)):
+        files = sorted((work / "win").glob("*.json"), key=lambda p: int(p.stem))
+        for f in files:
             for s in json.loads(f.read_text(encoding="utf-8")):
                 if any(w in s["text"] or norm(w) in norm(s["text"]) for w in words):
-                    print(
-                        f"{s['start']:8.2f}-{s['end']:8.2f} {s['who'] + ': ' if s.get('who') else ''}{s['text']}"
-                    )
+                    print(seg_line(s))
                     hits += 1
-        print(
-            f"{hits} 件(区間 {', '.join(p.stem for p in sorted((work / 'win').glob('*.json'), key=lambda p: int(p.stem)))} から)"
-        )
+        print(f"{hits} 件(区間 {', '.join(p.stem for p in files)} から)")
     elif cmd == "words":
         w, a, b = args[0], float(args[1]), float(args[2])
-        if not any(
-            s["words"] for s in json.loads((work / "win" / f"{w}.json").read_text(encoding="utf-8"))
-        ):
+        segs = json.loads((work / "win" / f"{w}.json").read_text(encoding="utf-8"))
+        if not any(s["words"] for s in segs):
             sys.exit(
                 f"区間 {w} には単語の時刻がない(vtt / srt / docx から作った区間)。windows <dir> <区間> --asr で起こし直す"
             )
-        print(
-            " ".join(
-                f"{ws:.2f}|{t}"
-                for s in json.loads((work / "win" / f"{w}.json").read_text(encoding="utf-8"))
-                for ws, we, t in s["words"]
-                if a <= ws <= b
-            )
-        )
+        print(" ".join(f"{ws:.2f}|{t}" for s in segs for ws, we, t in s["words"] if a <= ws <= b))
     elif cmd == "check-narration":
         text = re.sub(
             r"<!--.*?-->",
@@ -1056,9 +1033,7 @@ def main():
             print("".join(f"{a:7.2f}-{b:7.2f} {t}\n" for a, b, t in heard), end="")
 
         # 字幕(work/seg/t*.ass)の先頭・末尾の語が、その時刻の聞き取りに含まれるかを調べる。含まれなければ欠けの疑い
-        def sec(x):
-            h, mi, se = x.split(":")
-            return int(h) * 3600 + int(mi) * 60 + float(se)
+        from digestlib.common import ass_sec
 
         total, bad = 0, []
         for name, off in starts.items():
@@ -1071,7 +1046,7 @@ def main():
                 p = line.split(",", 9)
                 if p[4] == "Topic":
                     continue
-                a, b = off + sec(p[1]), off + sec(p[2])
+                a, b = off + ass_sec(p[1]), off + ass_sec(p[2])
                 text = re.sub(r"\{[^}]*\}", "", p[9]).replace("\\N", " ")
                 text = re.sub(r"^\s*[QA]\.\s*", "", text)
                 text = re.sub(

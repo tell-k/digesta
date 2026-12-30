@@ -56,33 +56,31 @@ def main():
         sys.stderr,
     ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
         f.reconfigure(encoding="utf-8", errors="replace")
+    cmds = {
+        "init": cmd_init,
+        "minutes": cmd_minutes,
+        "sheet": cmd_sheet,
+        "grid": cmd_grid,
+        "crop": cmd_crop,
+        "frames": cmd_frames,
+        "plan": cmd_plan,
+        "storyboard": cmd_storyboard,
+        "deck": cmd_deck,
+        "image": cmd_image,
+        "narration": cmd_narration,
+        "bgm": cmd_bgm,
+        "video": cmd_video,
+        "voices": cmd_voices,
+        "chars": cmd_chars,
+        "wipe": cmd_wipe,
+        "status": cmd_status,
+        "shot": cmd_shot,
+        "figures": cmd_figures,
+    }
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument(
-        "cmd",
-        choices=[
-            "init",
-            "minutes",
-            "sheet",
-            "grid",
-            "crop",
-            "frames",
-            "plan",
-            "storyboard",
-            "deck",
-            "image",
-            "narration",
-            "bgm",
-            "video",
-            "voices",
-            "chars",
-            "wipe",
-            "status",
-            "shot",
-            "figures",
-        ],
-    )
+    ap.add_argument("cmd", choices=list(cmds))
     ap.add_argument("dir")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--force", action="store_true", help="キャッシュを無視して作り直す")
@@ -106,27 +104,7 @@ def main():
     a = ap.parse_args()
     ep = Ep(a.dir)
     ENV_DIRS[:] = [ep.root, ep.root.parent, Path.cwd()]
-    {
-        "init": cmd_init,
-        "minutes": cmd_minutes,
-        "sheet": cmd_sheet,
-        "grid": cmd_grid,
-        "crop": cmd_crop,
-        "frames": cmd_frames,
-        "plan": cmd_plan,
-        "storyboard": cmd_storyboard,
-        "deck": cmd_deck,
-        "image": cmd_image,
-        "narration": cmd_narration,
-        "bgm": cmd_bgm,
-        "video": cmd_video,
-        "voices": cmd_voices,
-        "chars": cmd_chars,
-        "wipe": cmd_wipe,
-        "status": cmd_status,
-        "shot": cmd_shot,
-        "figures": cmd_figures,
-    }[a.cmd](ep, a)
+    cmds[a.cmd](ep, a)
 
 
 if __name__ == "__main__":
