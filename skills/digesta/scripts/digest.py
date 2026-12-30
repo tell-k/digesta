@@ -32,42 +32,101 @@ usage: uv run digest.py <command> <会議のディレクトリ> [options]
 設定・ルール・人名と用語の用語集を書く digesta.md(プロジェクト直下と会議フォルダ。会議のほうが優先)。
 digest/lib と digest/work は自動生成なので編集しない。
 """
-import argparse, sys
+
+import argparse
+import sys
 from pathlib import Path
 
-from digestlib.common import Ep
-from digestlib.prepare import cmd_crop, cmd_grid, cmd_init, cmd_minutes, cmd_sheet
+from digestlib.bgm import cmd_bgm
 from digestlib.browser import cmd_figures, cmd_shot
+from digestlib.chars import cmd_chars, cmd_wipe
+from digestlib.check import cmd_frames, cmd_plan
+from digestlib.common import Ep
+from digestlib.deck import cmd_deck
 from digestlib.image import cmd_image
 from digestlib.narration import ENV_DIRS, cmd_narration, cmd_voices
-from digestlib.chars import cmd_chars, cmd_wipe
-from digestlib.bgm import cmd_bgm
-from digestlib.check import cmd_frames, cmd_plan
+from digestlib.prepare import cmd_crop, cmd_grid, cmd_init, cmd_minutes, cmd_sheet
 from digestlib.story import cmd_storyboard
-from digestlib.deck import cmd_deck
 from digestlib.video import cmd_status, cmd_video
 
 
 def main():
-    for f in (sys.stdout, sys.stderr):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
+    for f in (
+        sys.stdout,
+        sys.stderr,
+    ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
         f.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "minutes", "sheet", "grid", "crop", "frames", "plan", "storyboard", "deck", "image", "narration", "bgm", "video", "voices", "chars", "wipe", "status", "shot", "figures"])
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "cmd",
+        choices=[
+            "init",
+            "minutes",
+            "sheet",
+            "grid",
+            "crop",
+            "frames",
+            "plan",
+            "storyboard",
+            "deck",
+            "image",
+            "narration",
+            "bgm",
+            "video",
+            "voices",
+            "chars",
+            "wipe",
+            "status",
+            "shot",
+            "figures",
+        ],
+    )
     ap.add_argument("dir")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--force", action="store_true", help="キャッシュを無視して作り直す")
     ap.add_argument("--only", help="narration / chars: 作り直す名前(カンマ区切り)")
     ap.add_argument("--no-bgm", action="store_true", help="video: BGM を入れない")
-    ap.add_argument("--split", action="store_true", help="image: 章ごとのパネルも 16:9 の画像に切り出す")
+    ap.add_argument(
+        "--split", action="store_true", help="image: 章ごとのパネルも 16:9 の画像に切り出す"
+    )
     ap.add_argument("--step", type=int, default=150, help="sheet: フレーム間隔(秒)")
     ap.add_argument("--all", action="store_true", help="frames: 本編カットの最後のフレームも抜く")
-    ap.add_argument("--format", choices=["md", "docx", "both"], help="minutes: 出力形式(省略時は設定の minutes_format)")
-    ap.add_argument("--minutes", type=float, help="plan: 目標の長さ(分)。見積もりとの差と、足す・削る字数の目安を出す")
+    ap.add_argument(
+        "--format",
+        choices=["md", "docx", "both"],
+        help="minutes: 出力形式(省略時は設定の minutes_format)",
+    )
+    ap.add_argument(
+        "--minutes",
+        type=float,
+        help="plan: 目標の長さ(分)。見積もりとの差と、足す・削る字数の目安を出す",
+    )
     a = ap.parse_args()
     ep = Ep(a.dir)
     ENV_DIRS[:] = [ep.root, ep.root.parent, Path.cwd()]
-    {"init": cmd_init, "minutes": cmd_minutes, "sheet": cmd_sheet, "grid": cmd_grid, "crop": cmd_crop, "frames": cmd_frames, "plan": cmd_plan, "storyboard": cmd_storyboard, "deck": cmd_deck, "image": cmd_image, "narration": cmd_narration, "bgm": cmd_bgm,
-     "video": cmd_video, "voices": cmd_voices, "chars": cmd_chars, "wipe": cmd_wipe, "status": cmd_status, "shot": cmd_shot, "figures": cmd_figures}[a.cmd](ep, a)
+    {
+        "init": cmd_init,
+        "minutes": cmd_minutes,
+        "sheet": cmd_sheet,
+        "grid": cmd_grid,
+        "crop": cmd_crop,
+        "frames": cmd_frames,
+        "plan": cmd_plan,
+        "storyboard": cmd_storyboard,
+        "deck": cmd_deck,
+        "image": cmd_image,
+        "narration": cmd_narration,
+        "bgm": cmd_bgm,
+        "video": cmd_video,
+        "voices": cmd_voices,
+        "chars": cmd_chars,
+        "wipe": cmd_wipe,
+        "status": cmd_status,
+        "shot": cmd_shot,
+        "figures": cmd_figures,
+    }[a.cmd](ep, a)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,26 @@
 """スライドの筋の検査(見出し・型の並び・出どころ)と、音声なしで全スライドを見渡す絵コンテ(storyboard)"""
-import json, re, shutil
+
+import json
+import re
+import shutil
 
 from .common import die
 from .slides import DIAGRAM_KINDS, render_slide, slide_name, slide_timing, topic_slides
 
-DATA_KINDS = ("bars", "share", "stats", "table", "waterfall", "line", "plot", "voices", "funnel", "stack", "combo", "tornado")  # 数字の出どころ(note)が要る型
+DATA_KINDS = (
+    "bars",
+    "share",
+    "stats",
+    "table",
+    "waterfall",
+    "line",
+    "plot",
+    "voices",
+    "funnel",
+    "stack",
+    "combo",
+    "tornado",
+)  # 数字の出どころ(note)が要る型
 TITLE_ONLY = r"(について|に関して|とは|まとめ|おさらい|ふりかえり)$"  # ひらがなで終わる題名
 
 
@@ -17,7 +33,9 @@ def heading_issues(text):
     t = plain(text).rstrip("。!！")
     out = []
     # 漢字・カタカナ・英数字で終わり、主題や主語の助詞もないものは題名とみなす(「開封率は57%」は言い切りとして通す)
-    if re.search(TITLE_ONLY, t) or (re.search(r"[一-龥々ァ-ヶーA-Za-z0-9%％]$", t) and not re.search(r"[はがも](?=.)", t)):
+    if re.search(TITLE_ONLY, t) or (
+        re.search(r"[一-龥々ァ-ヶーA-Za-z0-9%％]$", t) and not re.search(r"[はがも](?=.)", t)
+    ):
         out.append("題名だけになっている(何が言えるかを 1 文で言い切る)")
     if "。" in t:
         out.append("2 文に分かれている(1 文にまとめるか、片方を本文に移す)")
@@ -38,7 +56,9 @@ def story_slides(cuts):
 
 def check_story(ep, cuts):
     """cuts.yaml のスライドの筋の警告。layout: full は短い言葉を見せる紹介動画なので、見出しの文型は見ない"""
-    return check_slides([(f"cuts.yaml: {name}", sl) for name, sl in story_slides(cuts)], heading=not ep.full)
+    return check_slides(
+        [(f"cuts.yaml: {name}", sl) for name, sl in story_slides(cuts)], heading=not ep.full
+    )
 
 
 def check_slides(slides, heading=True):
@@ -55,19 +75,27 @@ def check_slides(slides, heading=True):
         head = sl.get("heading")
         if heading and kind in ("text", "image", "summary", "actions", *DIAGRAM_KINDS):
             if head:
-                warns += [f"{where} の見出し「{plain(head)[:16]}」: {x}" for x in heading_issues(head)]
+                warns += [
+                    f"{where} の見出し「{plain(head)[:16]}」: {x}" for x in heading_issues(head)
+                ]
             elif kind != "image":
                 warns.append(f"{where}: 見出しがない(その図で言えることを 1 文で書く)")
         if kind in DATA_KINDS and not sl.get("note"):
             warns.append(f"{where}: {kind} に note(数字の出どころと時点)がない")
         if re.search(r"［\s*］", json.dumps(sl, ensure_ascii=False, default=str)):
-            warns.append(f"{where}: 空欄の［　］が残っている(素材で確かめて埋めるか、その項目を外す)")
+            warns.append(
+                f"{where}: 空欄の［　］が残っている(素材で確かめて埋めるか、その項目を外す)"
+            )
     return warns
 
 
 def headings(cuts):
     """見出しの列。続けて読んで筋が通るかを確かめるために plan と storyboard が出す"""
-    return [f"  {name:<8} {plain(sl.get('heading') or sl.get('title')) or '(見出しなし)'}" for name, sl in story_slides(cuts) if sl]
+    return [
+        f"  {name:<8} {plain(sl.get('heading') or sl.get('title')) or '(見出しなし)'}"
+        for name, sl in story_slides(cuts)
+        if sl
+    ]
 
 
 def cmd_storyboard(ep, a):
@@ -78,6 +106,7 @@ def cmd_storyboard(ep, a):
     from .browser import browser
     from .check import check_texts
     from .prepare import sync_lib
+
     ep.need_digest()
     errs, warns = check_texts(ep, narration=False)
     for x in warns:
@@ -87,8 +116,13 @@ def cmd_storyboard(ep, a):
     if errs:
         die(f"{len(errs)} 件の誤りを直してから storyboard を実行する")
     e, cuts = ep.episode(), ep.cuts()
-    items = [(n, t, s, sl) for n, topics in sorted(cuts.items()) for t, topic in enumerate(topics or [])
-             if not topic.get("clips") for s, sl in topic_slides(topic)]
+    items = [
+        (n, t, s, sl)
+        for n, topics in sorted(cuts.items())
+        for t, topic in enumerate(topics or [])
+        if not topic.get("clips")
+        for s, sl in topic_slides(topic)
+    ]
     if not items:
         die("スライド(slide / slides)の話題がない。切り抜きだけの動画は plan と frames で確かめる")
     print("見出しの列(続けて読んで、話が飛ばないか確かめる):")
@@ -105,24 +139,49 @@ def cmd_storyboard(ep, a):
         for n, t, s, sl in items:
             name = slide_name(n, t, s)
             lead, nd, d = slide_timing(ep, name, narr, True, True)
-            vis, _ = render_slide(ep, b, e, n, t, s, sl, d, libkey, tmp, True, lead, nd, narr.get(name, ""), still=True)
-            tiles.append((next(vis[1].glob("*.jpg")) if vis[0] == "seq" else vis[1], f"{name}  {sl.get('kind', 'text')}"))
+            vis, _ = render_slide(
+                ep,
+                b,
+                e,
+                n,
+                t,
+                s,
+                sl,
+                d,
+                libkey,
+                tmp,
+                True,
+                lead,
+                nd,
+                narr.get(name, ""),
+                still=True,
+            )
+            tiles.append(
+                (
+                    next(vis[1].glob("*.jpg")) if vis[0] == "seq" else vis[1],
+                    f"{name}  {sl.get('kind', 'text')}",
+                )
+            )
     finally:
-        b.close(); p.stop()
+        b.close()
+        p.stop()
     w, cols, cap = (360, 6, 30) if ep.portrait else (640, 3, 30)
     h = round(w * ep.slide_size[1] / ep.slide_size[0])
     font = ImageFont.load_default(20)
     for f in ep.work.glob("storyboard_*.png"):
         f.unlink()
     for k in range(0, len(tiles), 12):
-        part = tiles[k:k + 12]
-        sheet = Image.new("RGB", (cols * (w + 12) + 12, -(-len(part) // cols) * (h + cap + 12) + 12), "#5b606b")
+        part = tiles[k : k + 12]
+        sheet = Image.new(
+            "RGB", (cols * (w + 12) + 12, -(-len(part) // cols) * (h + cap + 12) + 12), "#5b606b"
+        )
         dr = ImageDraw.Draw(sheet)
         for i, (f, label) in enumerate(part):
             x, y = 12 + (i % cols) * (w + 12), 12 + (i // cols) * (h + cap + 12)
             dr.text((x, y + 2), label, fill="white", font=font)
             with Image.open(f) as im:
                 sheet.paste(im.convert("RGB").resize((w, h), Image.LANCZOS), (x, y + cap))
-        out = ep.work / f"storyboard_{k // 12 + 1}.png"; sheet.save(out)
+        out = ep.work / f"storyboard_{k // 12 + 1}.png"
+        sheet.save(out)
         print(f"{len(part)} 枚 → {out}")
     shutil.rmtree(tmp)
