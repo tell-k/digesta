@@ -181,6 +181,7 @@ def render_slide(
             for x in capture_seq(ep, pg, fd, d, check=True, still=still):
                 print(f"警告: {where} の図解({kind}): {x}")
             pg.close()
+            (fd / "done").touch()
             mark(fd / "done", key)
         return ("seq", fd), key
     png = fdir / f"slide_{tag}.png"
