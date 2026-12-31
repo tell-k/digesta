@@ -1714,10 +1714,8 @@ def set_layouts(prs):
         (prs.slide_master, {0: (M, 38, W - M * 2, 62, 23), 1: (M, 112, W - M * 2, 370, 16)}),
     ]
     for lay, ps in pos:
-        for i, sh in enumerate(lay.placeholders):
-            if i not in ps:
-                continue
-            x, y, w, h, size = ps[i]
+        for i, (x, y, w, h, size) in ps.items():
+            sh = lay.placeholders[i]
             sh.left, sh.top, sh.width, sh.height = Pt(x), Pt(y), Pt(w), Pt(h)
             tf = sh.text_frame
             tf.margin_left = tf.margin_right = 0
