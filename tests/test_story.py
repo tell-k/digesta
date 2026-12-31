@@ -117,6 +117,7 @@ class TestCheckSlides:
                 id="heading",
             ),
             pytest.param([{"kind": "summary"}], [f"s0: {NO_HEADING}"], id="no-heading"),
+            pytest.param([{}], [f"s0: {NO_HEADING}"], id="empty"),
             pytest.param([{"kind": "image"}, {"kind": "shot"}], [], id="heading-not-needed"),
             pytest.param(
                 [{"kind": "bars", "heading": GOOD}, {"kind": "bars", "heading": GOOD, "note": "x"}],
@@ -155,6 +156,7 @@ class TestHeadings:
                         {"heading": "<b>売上</b>は伸びた"},
                         {"title": "表紙"},
                         {"kind": "bars"},
+                        None,
                     ]
                 },
             ]
@@ -164,7 +166,12 @@ class TestHeadings:
         actual = target(cuts)
 
         # assert
-        assert actual == ["  t1-2.1   売上は伸びた", "  t1-2.2   表紙", "  t1-2.3   (見出しなし)"]
+        assert actual == [
+            "  t1-2.1   売上は伸びた",
+            "  t1-2.2   表紙",
+            "  t1-2.3   (見出しなし)",
+            "  t1-2.4   (見出しなし)",
+        ]
 
 
 class TestCmdStoryboard:

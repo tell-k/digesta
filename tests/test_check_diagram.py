@@ -799,6 +799,18 @@ class TestCheckDiagram:
         # assert
         assert actual == ([], [])
 
+    @pytest.mark.parametrize("cell", [" ", "◎○"])
+    def test_does_not_take_blank_or_longer_cell_as_mark(self, target, cell):
+        # arrange
+        rows = [{"label": "A", "cells": ["10", cell]}, {"label": "B", "cells": ["20", "良"]}]
+        table = {"columns": ["件数", "評価"], "rows": rows}
+
+        # act
+        actual = target({"kind": "table", "table": table})
+
+        # assert
+        assert actual == ([], [])
+
     @pytest.mark.parametrize("name", INVALID)
     def test_returns_errors_and_warnings_for_invalid_slide(self, target, name):
         # arrange

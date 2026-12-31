@@ -348,6 +348,17 @@ class TestStyleDirs:
         # assert
         assert actual == [tmp_path / x for x in expected] + [STYLES]
 
+    def test_leaves_list_of_setting_as_is(self, target, tmp_path, monkeypatch):
+        # arrange
+        monkeypatch.setenv("DIGESTA_STYLES_PATH", "c")
+        setting = ["a"]
+
+        # act
+        target(setting, tmp_path)
+
+        # assert
+        assert setting == ["a"]
+
 
 class TestFrontmatter:
     @pytest.fixture

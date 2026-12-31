@@ -229,7 +229,7 @@ def mark(path, key):
 
 def style_dirs(setting, base):
     """スタイルを探すフォルダの一覧。設定 styles_path、環境変数 DIGESTA_STYLES_PATH、同梱の assets/styles の順"""
-    items = setting if isinstance(setting, list) else str(setting or "").split(os.pathsep)
+    items = [*setting] if isinstance(setting, list) else str(setting or "").split(os.pathsep)
     items += os.environ.get("DIGESTA_STYLES_PATH", "").split(os.pathsep)
     dirs = [(base / Path(i).expanduser()).resolve() for i in map(str.strip, map(str, items)) if i]
     return list(dict.fromkeys(dirs + [STYLES]))

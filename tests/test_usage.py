@@ -98,6 +98,17 @@ class TestMain:
         )
         assert capsys.readouterr().out == expected
 
+    def test_exits_when_since_has_no_value(self, target, record, monkeypatch):
+        # arrange
+        monkeypatch.setattr(sys, "argv", ["usage.py", str(record), "--since"])
+
+        # act
+        with pytest.raises(SystemExit) as e:
+            target()
+
+        # assert
+        assert str(e.value) == "--since には、依頼文の一部を続けて書く"
+
     def test_exits_when_no_request_matches(self, target, record, monkeypatch):
         # arrange
         monkeypatch.setattr(sys, "argv", ["usage.py", str(record), "--since", "どこにもない"])

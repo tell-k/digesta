@@ -35,6 +35,8 @@ def main():
     since = None
     if "--since" in args:
         i = args.index("--since")
+        if i + 1 == len(args):
+            sys.exit("--since には、依頼文の一部を続けて書く")
         since = args[i + 1]
         del args[i : i + 2]
     if args:
