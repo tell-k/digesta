@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
+from typing import Any, cast
 
 from .bgm import cmd_bgm
 from .browser import browser
@@ -75,7 +76,9 @@ def cmd_video(ep, a):
     # カードの並び。ナレーション原稿があるものだけ出す(ending はグラレコ画像があるときだけ)
     img = ep.image("1920")
     # layout: full では、full_cards に挙げたカードだけを出す
-    plan = [("opening", "id=opening", 0.7, ep_slice(e, "opening"))] if ep.card_on("opening") else []
+    plan: list[tuple] = (
+        [("opening", "id=opening", 0.7, ep_slice(e, "opening"))] if ep.card_on("opening") else []
+    )
     for ch in chapters:
         n = ch["n"]
         if ep.card_on("chapter"):
@@ -98,7 +101,7 @@ def cmd_video(ep, a):
         die("カードが 1 枚もない。layout: full でも full_cards に opening か outro を 1 つは入れる")
     last_card = [p[0] for p in plan if p[0] != "topic"][-1]
 
-    p = b = pg = None
+    p = b = pg = cast(Any, None)  # ブラウザは、要るときに開く
 
     def page():
         nonlocal p, b, pg

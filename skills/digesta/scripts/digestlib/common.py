@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, NoReturn
 
 import yaml
 
@@ -123,7 +123,7 @@ CPS = 6.2  # 日本語の読み上げは、等倍で 1 秒 6 文字強。音声�
 CHAPTER_COLORS = ("coral", "magenta", "orange", "teal", "blue", "purple", "green")  # 章に使える色
 
 
-def die(msg):
+def die(msg) -> NoReturn:
     sys.exit("エラー: " + msg)
 
 

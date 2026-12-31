@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import urllib.parse
 import urllib.request
+from typing import cast
 
 from .common import (
     AUDIO_EXT,
@@ -464,7 +465,7 @@ def cmd_crop(ep, a):
         grab_frame(ep.video, t, raw)
         im = Image.open(raw).convert("L")
         W, H = im.size
-        px = im.load()
+        px = cast("Image.core.PixelAccess", im.load())
         dark = lambda v: v < 40
         col = [sum(dark(px[x, y]) for y in range(0, H, 4)) / (H / 4) for x in range(W)]
         # 左端から、暗くない列が続く範囲 = 共有画面。右端は、参加者タイルとの隙間になっている最も幅の広いほぼ黒い帯の手前。

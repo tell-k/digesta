@@ -362,7 +362,7 @@ def overlays(ep, topic, warns):
             )
             if not math.isfinite(d) or d <= 0:
                 raise ValueError(f"{field} の表示時間が不正")
-            params = dict(item, kind=kind, d=d)
+            params: dict = dict(item, kind=kind, d=d)
             if "items" in params:
                 params["items"] = "\n".join(str(x).replace("\n", " ") for x in params["items"])
             if kind == "telop":
@@ -508,7 +508,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     join = transition(topic["join"])[0] if "join" in topic else None
     overlap = join_overlap(topic)
     rows = list(timeline(topic))
-    n = len(rows)
+    n, end = len(rows), 0.0
     for i, (c, a, off, d, speed) in enumerate(rows):
         crop = c.get("crop") or crop_ch or "full"
         inputs += ["-ss", f"{a:.3f}", "-t", f"{d * speed:.3f}", "-i", v]

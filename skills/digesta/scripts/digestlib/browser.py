@@ -7,11 +7,12 @@ import re
 import socket
 import urllib.parse
 from pathlib import Path
+from typing import cast
 
 from .common import die
 
 
-def browser(w=1920, h=1080, scale=1, **kw):
+def browser(w=1920, h=1080, scale: float = 1, **kw):
     from playwright.sync_api import sync_playwright
 
     p = sync_playwright().start()
@@ -36,7 +37,7 @@ def browser(w=1920, h=1080, scale=1, **kw):
     return p, b, new_page(b, w, h, scale, **kw)
 
 
-def new_page(b, w=1920, h=1080, scale=1, **kw):
+def new_page(b, w=1920, h=1080, scale: float = 1, **kw):
     pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=scale, **kw)
     pg.on("pageerror", lambda e: print("pageerror:", e))
     return pg
@@ -57,7 +58,8 @@ def public_host(host):
     if host not in _HOST_OK:
         try:
             ips = {
-                ipaddress.ip_address(x[4][0].split("%")[0]) for x in socket.getaddrinfo(host, None)
+                ipaddress.ip_address(str(x[4][0]).split("%")[0])
+                for x in socket.getaddrinfo(host, None)
             }
         except (OSError, UnicodeError, ValueError):
             ips = set()
@@ -117,7 +119,7 @@ def guard_web(pg, url):
             if not host or not (host == allow or public_host(host)):
                 print(f"止めた(内部向けのアドレス、または読み方がずれうる URL): {u}")
                 return None, u
-            u = c
+            u = cast(str, c)  # host があるなら c もある
             r = fetch(u)
             loc = r.headers.get("location")
             if not (300 <= r.status < 400 and loc):

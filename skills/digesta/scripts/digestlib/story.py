@@ -174,7 +174,9 @@ def cmd_storyboard(ep, a):
             x, y = 12 + (i % cols) * (w + 12), 12 + (i // cols) * (h + cap + 12)
             dr.text((x, y + 2), label, fill="white", font=font)
             with Image.open(f) as im:
-                sheet.paste(im.convert("RGB").resize((w, h), Image.LANCZOS), (x, y + cap))
+                sheet.paste(
+                    im.convert("RGB").resize((w, h), Image.Resampling.LANCZOS), (x, y + cap)
+                )
         out = ep.work / f"storyboard_{k // 12 + 1}.png"
         sheet.save(out)
         print(f"{len(part)} 枚 → {out}")

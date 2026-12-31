@@ -6,6 +6,7 @@ import json
 import math
 import subprocess
 from pathlib import Path
+from typing import IO, cast
 
 import yaml
 
@@ -251,7 +252,7 @@ def wipe_sprites(ep, d):
         )
     # 窓に入れる範囲: 人物の幅を基準に、頭の上に少し余白を取った正方形
     side = int((xs.max() - xs.min()) * 1.12)
-    cx, top = (xs.min() + xs.max()) // 2, ys.min() - int(side * 0.10)
+    cx, top = int(xs.min() + xs.max()) // 2, int(ys.min()) - int(side * 0.10)
     box = (
         cx - side // 2,
         top,
@@ -427,7 +428,7 @@ def render_wipe(ep, voice, segs, out, narr_of):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-    d = wipe_dir(ep)
+    d = cast(Path, wipe_dir(ep))  # ワイプの設定があるときだけ呼ばれる
     D = int(ep.cfg["wipe_size"])
     P = 16
     C = D + 2 * P
@@ -480,7 +481,7 @@ def render_wipe(ep, voice, segs, out, narr_of):
     sp = {
         (m, e): Image.open(d / "sprites" / f"{m}_{e}.png")
         .convert("RGBA")
-        .resize((S, S), Image.LANCZOS)
+        .resize((S, S), Image.Resampling.LANCZOS)
         for m in MOUTHS
         for e in EYES
     }
@@ -543,13 +544,14 @@ def render_wipe(ep, voice, segs, out, narr_of):
         ],
         stdin=subprocess.PIPE,
     )
+    pipe = cast(IO[bytes], proc.stdin)
     blank = bytes(C * H * 4)
     for m, e, dx, dy, ang, a, show_name in track:
         if a <= 0:
-            proc.stdin.write(blank)
+            pipe.write(blank)
             continue
         ch = sp[(m, e)].rotate(
-            ang, resample=Image.BICUBIC, center=(S / 2, S * 0.9)
+            ang, resample=Image.Resampling.BICUBIC, center=(S / 2, S * 0.9)
         )  # 首の付け根あたりを中心に傾ける
         win = bg.copy()
         win.alpha_composite(ch, (round(P + (D - S) / 2 + dx), round(P + (D - S) * 0.15 + dy)))
@@ -564,8 +566,8 @@ def render_wipe(ep, voice, segs, out, narr_of):
             arr = np.asarray(frame).copy()
             arr[..., 3] = (arr[..., 3] * a).astype(np.uint8)
             frame = Image.fromarray(arr)
-        proc.stdin.write(frame.tobytes())
-    proc.stdin.close()
+        pipe.write(frame.tobytes())
+    pipe.close()
     if proc.wait():
         die("ワイプの映像を書き出せなかった")
     mark(out, key)

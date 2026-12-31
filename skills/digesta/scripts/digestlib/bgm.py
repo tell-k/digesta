@@ -8,7 +8,7 @@ from .common import die, dur_of, fresh, mark, run, sha
 from .narration import gemini_audio
 
 
-def cmd_bgm(ep, a, need=420):
+def cmd_bgm(ep, a, need: float = 420):
     ep.need_digest()
     kind = ep.cfg["bgm"]
     if kind in ("none", None, False, ""):

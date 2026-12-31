@@ -43,7 +43,9 @@ import os
 import re
 import subprocess
 import sys
+from io import TextIOWrapper
 from pathlib import Path
+from typing import cast
 
 import yaml
 
@@ -431,7 +433,7 @@ def cut_edges(work, starts, cuts):
                 for kind, e, sub in (("頭", a, subs[:1]), ("終わり", b, subs[-1:])):
                     total += 1
                     level = np.percentile(
-                        [db(u) for u in np.arange(e - 2, e + 2, 0.02)], 90
+                        np.array([db(u) for u in np.arange(e - 2, e + 2, 0.02)]), 90
                     )  # 周りの発話の大きさ
                     gap = min(db(e + d) for d in (-0.03, -0.015, 0, 0.015, 0.03)) - level
                     if gap < DIP or level < -50:  # 間で切れている、または周りが無音
@@ -517,7 +519,7 @@ _DIGIT = dict(
 )
 
 
-def kana_morae(text, prev="a"):
+def kana_morae(text: str, prev="a"):
     """語を拍に分け、[(母音 a/i/u/e/o/N, 唇を閉じる音か)] で返す。N は「ん」と「っ」(口をほぼ閉じる)。
     漢字は pykakasi でひらがなにする。語の頭の「ー」は、前の語の最後の母音(prev)を伸ばす"""
     global _KKS
@@ -716,7 +718,7 @@ def moments(root, args):
     video = ep.video
     duration = dur_of(video)
     pattern, weights = MOMENTS[ep.cfg["genre"]]
-    caps = captions(root) or []
+    caps: list = captions(root) or []
     transcript = ep.work / "transcript_asr.md"
     if not caps and transcript.exists():
         for h, m, s, text in re.findall(
@@ -724,7 +726,7 @@ def moments(root, args):
         ):
             t = int(h) * 3600 + int(m) * 60 + int(s)
             caps.append((t, t, "", text))
-    events = [
+    events: list[tuple[float, list[str], float]] = [
         (a, ["words"], 1)
         for a, _, _, text in caps
         if re.search(
@@ -766,7 +768,7 @@ def main():
         sys.stdout,
         sys.stderr,
     ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
-        f.reconfigure(encoding="utf-8", errors="replace")
+        cast(TextIOWrapper, f).reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     cmd, root, args = sys.argv[1], Path(sys.argv[2]).resolve(), sys.argv[3:]
