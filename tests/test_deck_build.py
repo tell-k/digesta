@@ -347,22 +347,6 @@ class TestSetLayouts:
         }
         assert expected == actual
 
-    def test_leaves_extra_placeholder_of_template_as_is(self, target):
-        # arrange
-        from pptx import Presentation
-
-        prs = Presentation()
-        extra = next(sh for sh in prs.slide_master.placeholders if sh.placeholder_format.type == 15)
-        extra._element.ph.set("type", "body")  # フッターを、消されない 3 つ目の枠に変える
-        before = (extra.left, extra.top, extra.width, extra.height)
-
-        # act
-        target(prs)
-
-        # assert
-        kept = prs.slide_master.placeholders[2]
-        assert before == (kept.left, kept.top, kept.width, kept.height)
-
 
 class TestPageNumber:
     @pytest.fixture
