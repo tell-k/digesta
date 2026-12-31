@@ -6,6 +6,7 @@ import json
 import math
 import subprocess
 from pathlib import Path
+from typing import IO, cast
 
 import yaml
 
@@ -251,7 +252,7 @@ def wipe_sprites(ep, d):
         )
     # 窓に入れる範囲: 人物の幅を基準に、頭の上に少し余白を取った正方形
     side = int((xs.max() - xs.min()) * 1.12)
-    cx, top = (xs.min() + xs.max()) // 2, ys.min() - int(side * 0.10)
+    cx, top = int(xs.min() + xs.max()) // 2, int(ys.min()) - int(side * 0.10)
     box = (
         cx - side // 2,
         top,
@@ -268,7 +269,7 @@ def wipe_sprites(ep, d):
                 im.paste(var[eye], (0, 0), masks[eye])
             rgba = im.convert("RGBA")
             rgba.putalpha(alpha)
-            out = rgba.crop(box)  # pyright: ignore[reportArgumentType] numpy の整数も受ける
+            out = rgba.crop(box)
             out.save(sd / f"{mo}_{eye}.png")
             sheet.paste(out.convert("RGB").resize((200, 200)), (i * 200, j * 200))
     sheet.save(sd / "sheet.png")
@@ -427,7 +428,7 @@ def render_wipe(ep, voice, segs, out, narr_of):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-    d = wipe_dir(ep)
+    d = cast(Path, wipe_dir(ep))  # ワイプの設定があるときだけ呼ばれる
     D = int(ep.cfg["wipe_size"])
     P = 16
     C = D + 2 * P
@@ -478,7 +479,7 @@ def render_wipe(ep, voice, segs, out, narr_of):
     track = wipe_track(ep, voice, segs, fps, narr_of)
     S = int(D * 1.14)  # 人物は窓より少し大きく置き、揺れても縁が見えないようにする
     sp = {
-        (m, e): Image.open(d / "sprites" / f"{m}_{e}.png")  # pyright: ignore[reportOptionalOperand] ワイプの設定があるときだけ呼ばれる
+        (m, e): Image.open(d / "sprites" / f"{m}_{e}.png")
         .convert("RGBA")
         .resize((S, S), Image.Resampling.LANCZOS)
         for m in MOUTHS
@@ -543,10 +544,11 @@ def render_wipe(ep, voice, segs, out, narr_of):
         ],
         stdin=subprocess.PIPE,
     )
+    pipe = cast(IO[bytes], proc.stdin)
     blank = bytes(C * H * 4)
     for m, e, dx, dy, ang, a, show_name in track:
         if a <= 0:
-            proc.stdin.write(blank)  # pyright: ignore[reportOptionalMemberAccess] stdin=PIPE で開いている
+            pipe.write(blank)
             continue
         ch = sp[(m, e)].rotate(
             ang, resample=Image.Resampling.BICUBIC, center=(S / 2, S * 0.9)
@@ -564,8 +566,8 @@ def render_wipe(ep, voice, segs, out, narr_of):
             arr = np.asarray(frame).copy()
             arr[..., 3] = (arr[..., 3] * a).astype(np.uint8)
             frame = Image.fromarray(arr)
-        proc.stdin.write(frame.tobytes())  # pyright: ignore[reportOptionalMemberAccess] stdin=PIPE で開いている
-    proc.stdin.close()  # pyright: ignore[reportOptionalMemberAccess] stdin=PIPE で開いている
+        pipe.write(frame.tobytes())
+    pipe.close()
     if proc.wait():
         die("ワイプの映像を書き出せなかった")
     mark(out, key)

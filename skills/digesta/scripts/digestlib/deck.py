@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path
+from typing import cast
 
 import yaml
 
@@ -128,7 +129,7 @@ class Page:
         w,
         h,
         text=None,
-        size=14,
+        size: float = 14,
         bold=False,
         color="ink",
         fill=None,
@@ -177,7 +178,7 @@ class Page:
         return sh
 
     def line(self, x1, y1, x2, y2, color="ink", lw=1.5, dash=False, arrow=False):
-        from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
+        import lxml.etree as et
         from pptx.enum.dml import MSO_LINE
         from pptx.enum.shapes import MSO_CONNECTOR
         from pptx.oxml.ns import qn
@@ -189,7 +190,7 @@ class Page:
         if dash:
             c.line.dash_style = MSO_LINE.DASH
         if arrow:
-            etree.SubElement(c.line._get_or_add_ln(), qn("a:tailEnd"), type="triangle")
+            et.SubElement(c.line._get_or_add_ln(), qn("a:tailEnd"), type="triangle")
         return c
 
     def pair(self, x, y, w, h, label, detail, size=16, dsize=12.5, **kw):
@@ -216,7 +217,7 @@ class Page:
             w,
             low,
             detail,
-            dsize,  # pyright: ignore[reportArgumentType] size は小数も受ける
+            dsize,
             False,
             "paper" if color == "paper" else "sub",
             align=al,
@@ -226,7 +227,7 @@ class Page:
 
     def table(self, x, y, w, h, widths, rows, name):
         """編集できる表。rows は [{cells: [(文, 揃え, 太字, 色)], fill, head}]。罫線は横だけ"""
-        from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
+        import lxml.etree as et
         from pptx.enum.text import MSO_ANCHOR
         from pptx.oxml.ns import qn
         from pptx.util import Pt
@@ -268,17 +269,15 @@ class Page:
                 tc = cell._tc.get_or_add_tcPr()
                 for side in ("lnL", "lnR", "lnT", "lnB"):
                     thick = bool((rows[r - 1] if side == "lnT" and r else row).get("head"))
-                    ln = etree.SubElement(
-                        tc, qn(f"a:{side}"), w=str(int(Pt(1.75 if thick else 0.75)))
-                    )
+                    ln = et.SubElement(tc, qn(f"a:{side}"), w=str(int(Pt(1.75 if thick else 0.75))))
                     if side == "lnB" or side == "lnT" and r:
-                        etree.SubElement(
-                            etree.SubElement(ln, qn("a:solidFill")),
+                        et.SubElement(
+                            et.SubElement(ln, qn("a:solidFill")),
                             qn("a:schemeClr"),
                             val="tx1" if thick else "accent4",
                         )
                     else:
-                        etree.SubElement(ln, qn("a:noFill"))
+                        et.SubElement(ln, qn("a:noFill"))
                 if row.get("fill"):  # 塗りは罫線のあとに置く(スキーマの順)
                     cell.fill.solid()
                     self.color(cell.fill.fore_color, row["fill"])
@@ -289,7 +288,7 @@ class Page:
 
     def bullets(self, x, y, w, h, items, size=16):
         """箇条書き。1 つの文字枠に入れるので、受け取った人が続けて書ける"""
-        from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
+        import lxml.etree as et
         from pptx.oxml.ns import qn
         from pptx.util import Pt
 
@@ -311,9 +310,9 @@ class Page:
             pr = p._p.get_or_add_pPr()
             pr.set("marL", str(int(Pt(16))))
             pr.set("indent", str(-int(Pt(16))))
-            etree.SubElement(etree.SubElement(pr, qn("a:buClr")), qn("a:schemeClr"), val="accent1")
-            etree.SubElement(pr, qn("a:buFont"), typeface="Arial")
-            etree.SubElement(pr, qn("a:buChar"), char="•")
+            et.SubElement(et.SubElement(pr, qn("a:buClr")), qn("a:schemeClr"), val="accent1")
+            et.SubElement(pr, qn("a:buFont"), typeface="Arial")
+            et.SubElement(pr, qn("a:buChar"), char="•")
             for s_, on in runs(t):
                 r = p.add_run()
                 r.text = s_
@@ -1650,7 +1649,7 @@ DRAW = {k: globals()[f"d_{k}"] for k in DECK_KINDS}
 
 def set_theme(prs, accent, font):
     """既定のテンプレートのテーマを、スタイルの色とフォントに置き換える"""
-    from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
+    import lxml.etree as et
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 
     mix = lambda c, k: "".join(
@@ -1670,13 +1669,13 @@ def set_theme(prs, accent, font):
         "accent6": mix(a, 0.4),
     }
     part = prs.slide_master.part.part_related_by(RT.THEME)
-    root = etree.fromstring(part.blob)
+    root = et.fromstring(part.blob)
     ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
     for k, v in colors.items():
         el = root.find(f".//a:clrScheme/a:{k}", ns)
         for c in list(el):
             el.remove(c)
-        etree.SubElement(el, f"{{{ns['a']}}}srgbClr", val=v)
+        et.SubElement(el, f"{{{ns['a']}}}srgbClr", val=v)
     for kind in ("majorFont", "minorFont"):
         f = root.find(f".//a:fontScheme/a:{kind}", ns)
         for k in ("latin", "ea"):
@@ -1688,8 +1687,8 @@ def set_theme(prs, accent, font):
     for x in root.findall(".//a:effectStyle", ns):  # 図形と線に影を付けない
         for c in list(x):
             x.remove(c)
-        etree.SubElement(x, f"{{{ns['a']}}}effectLst")
-    part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        et.SubElement(x, f"{{{ns['a']}}}effectLst")
+    part._blob = et.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def set_layouts(prs):
@@ -1735,14 +1734,14 @@ def set_layouts(prs):
 
 
 def page_number(p):
-    from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
+    import lxml.etree as et
     from pptx.oxml.ns import qn
 
     sh = p.box(
         W - M - 60, H - 30, 60, 18, "0", 10, False, "sub", align="right", pad=0, name="ページ番号"
     )
     r = sh.text_frame.paragraphs[0]._p.find(qn("a:r"))
-    fld = etree.Element(qn("a:fld"), id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", type="slidenum")
+    fld = et.Element(qn("a:fld"), id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", type="slidenum")
     fld.extend(list(r))
     r.getparent().replace(r, fld)
 
@@ -1818,6 +1817,7 @@ def check_deck(d):
 def cmd_deck(ep, a):
     """deck.yaml を検査し、output/ に pptx を、LibreOffice があれば PDF も作る"""
     from pptx import Presentation
+    from pptx.shapes.autoshape import Shape
     from pptx.util import Pt
 
     from .story import plain
@@ -1842,10 +1842,10 @@ def cmd_deck(ep, a):
     prs.core_properties.author = str(d.get("author") or "")
     s = prs.slides.add_slide(cover)
     p = Page(s, "表紙")
-    p.write(s.shapes.title.text_frame, d["title"], W - M * 2, 96, 34, True, low=20)  # pyright: ignore[reportOptionalMemberAccess] 型紙に題の枠がある
+    p.write(cast(Shape, s.shapes.title).text_frame, d["title"], W - M * 2, 96, 34, True, low=20)
     sub = "\n".join(str(d[k]) for k in ("subtitle", "date", "author") if d.get(k))
     if sub:
-        p.write(s.placeholders[1].text_frame, sub, W - M * 2, 70, 16, False, "sub")  # pyright: ignore[reportAttributeAccessIssue] 2 つ目の枠は文字の枠
+        p.write(cast(Shape, s.placeholders[1]).text_frame, sub, W - M * 2, 70, 16, False, "sub")
     else:
         s.placeholders[1]._element.getparent().remove(s.placeholders[1]._element)
     p.box(M, 158, 64, 5, fill="acc")
@@ -1855,7 +1855,9 @@ def cmd_deck(ep, a):
         s = prs.slides.add_slide(page)
         p = Page(s, f"{i} 枚目({kind})")
         pages.append(p)
-        p.write(s.shapes.title.text_frame, sl["heading"], W - M * 2, 62, 23, True, low=16)  # pyright: ignore[reportOptionalMemberAccess] 型紙に題の枠がある
+        p.write(
+            cast(Shape, s.shapes.title).text_frame, sl["heading"], W - M * 2, 62, 23, True, low=16
+        )
         if sl.get("label"):
             p.box(M, 20, W - M * 2, 18, sl["label"], 11, True, "acc", align="left", pad=0)
         x, y, w, h = M, 114, W - M * 2, 376

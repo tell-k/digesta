@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
+from typing import Any, cast
 
 from .bgm import cmd_bgm
 from .browser import browser
@@ -75,7 +76,9 @@ def cmd_video(ep, a):
     # カードの並び。ナレーション原稿があるものだけ出す(ending はグラレコ画像があるときだけ)
     img = ep.image("1920")
     # layout: full では、full_cards に挙げたカードだけを出す
-    plan = [("opening", "id=opening", 0.7, ep_slice(e, "opening"))] if ep.card_on("opening") else []
+    plan: list[tuple] = (
+        [("opening", "id=opening", 0.7, ep_slice(e, "opening"))] if ep.card_on("opening") else []
+    )
     for ch in chapters:
         n = ch["n"]
         if ep.card_on("chapter"):
@@ -98,7 +101,7 @@ def cmd_video(ep, a):
         die("カードが 1 枚もない。layout: full でも full_cards に opening か outro を 1 つは入れる")
     last_card = [p[0] for p in plan if p[0] != "topic"][-1]
 
-    p = b = pg = None
+    p = b = pg = cast(Any, None)  # ブラウザは、要るときに開く
 
     def page():
         nonlocal p, b, pg
@@ -109,7 +112,7 @@ def cmd_video(ep, a):
     order, talk = [], {}  # talk: 区切りごとに (ナレーションを喋るか, カードか)。ワイプが使う
     for item in plan:
         if item[0] == "topic":
-            _, ch, t = item  # pyright: ignore[reportAssignmentType] plan の要素は、種類で長さが違う
+            _, ch, t = item
             sls = topic_slides(cuts[ch][t])
             frame = None if ep.full or (ep.wide and not sls) else fdir / f"frame_{ch}_{t}.png"
             fkey = sha("frame", libkey, ep_slice(e, "frame", ch), t)
@@ -181,7 +184,7 @@ def cmd_video(ep, a):
             order.append(f"t{ch}{t}")
             talk[f"t{ch}{t}"] = (False, False, None, 0.0)
             continue
-        name, h, tail, used = item  # pyright: ignore[reportAssignmentType] plan の要素は、種類で長さが違う
+        name, h, tail, used = item
         wav = ep.work / "narr" / f"{name}.wav"
         has_narr = name in narr and wav.exists()
         nd = dur_of(wav) if has_narr else 5.0
@@ -288,7 +291,7 @@ def cmd_video(ep, a):
         talk[f"c_{name}"] = (has_narr, True, name, 0.5)
     if b:
         b.close()
-        p.stop()  # pyright: ignore[reportAttributeAccessIssue] b があれば p もある
+        p.stop()
 
     # 結合
     (seg / "list.txt").write_text("".join(f"file '{n}.mkv'\n" for n in order), encoding="utf-8")
@@ -297,7 +300,7 @@ def cmd_video(ep, a):
         d = dur_of(seg / f"{n}.mkv")
         lines.append(f"  {ts(total):>8}  {n} ({d:.1f}s)")
         total += d
-    bgm = None if a.no_bgm else cmd_bgm(ep, a, need=total)  # pyright: ignore[reportArgumentType] need は小数も受ける
+    bgm = None if a.no_bgm else cmd_bgm(ep, a, need=total)
     # 音声は、区切りごとに「時刻を捨ててサンプルの並びどおりに読み、映像の長さちょうどに切りそろえて」から
     # 1 本の WAV につなぐ。loudnorm は先読みのために冒頭約 3 秒のパケット時刻を乱し(0.019 秒間隔で詰め込み、
     # その後 2.3 秒飛ぶ)、サンプルも映像より数十 ms 短くなる。サンプルの並びは正しいので手元のプレーヤーは

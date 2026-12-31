@@ -35,7 +35,9 @@ digest/lib と digest/work は自動生成なので編集しない。
 
 import argparse
 import sys
+from io import TextIOWrapper
 from pathlib import Path
+from typing import cast
 
 from digestlib.bgm import cmd_bgm
 from digestlib.browser import cmd_figures, cmd_shot
@@ -55,7 +57,7 @@ def main():
         sys.stdout,
         sys.stderr,
     ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
-        f.reconfigure(encoding="utf-8", errors="replace")  # pyright: ignore[reportAttributeAccessIssue] 標準出力は TextIOWrapper
+        cast(TextIOWrapper, f).reconfigure(encoding="utf-8", errors="replace")
     cmds = {
         "init": cmd_init,
         "minutes": cmd_minutes,

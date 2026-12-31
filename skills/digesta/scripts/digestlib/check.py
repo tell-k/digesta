@@ -496,10 +496,11 @@ def check_diagram(sl):
         if not 2 <= len(names) <= 12 or len(set(names)) != len(names):
             errs.append("combo.x は、重ならない名前を 2〜12 個")
         for k in ("bars", "line"):
-            q = c.get(k) if isinstance(c.get(k), dict) else {}
-            v = q.get("values")  # pyright: ignore[reportOptionalMemberAccess] q は dict
+            q = c.get(k)
+            q = q if isinstance(q, dict) else {}
+            v = q.get("values")
             if (
-                not is_text(q.get("label"))  # pyright: ignore[reportOptionalMemberAccess] q は dict
+                not is_text(q.get("label"))
                 or not isinstance(v, list)
                 or len(v) != len(names)
                 or not all(

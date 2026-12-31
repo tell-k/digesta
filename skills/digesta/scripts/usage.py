@@ -15,7 +15,9 @@ Max プランなら実際の請求はない。API キーなどの中身は読ま
 
 import json
 import sys
+from io import TextIOWrapper
 from pathlib import Path
+from typing import cast
 
 RATE = {
     "input_tokens": 15,
@@ -30,7 +32,7 @@ def main():
         sys.stdout,
         sys.stderr,
     ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
-        f.reconfigure(encoding="utf-8", errors="replace")  # pyright: ignore[reportAttributeAccessIssue] 標準出力は TextIOWrapper
+        cast(TextIOWrapper, f).reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     since = None
     if "--since" in args:

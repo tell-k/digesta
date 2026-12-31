@@ -7,11 +7,12 @@ import re
 import socket
 import urllib.parse
 from pathlib import Path
+from typing import cast
 
 from .common import die
 
 
-def browser(w=1920, h=1080, scale=1, **kw):
+def browser(w=1920, h=1080, scale: float = 1, **kw):
     from playwright.sync_api import sync_playwright
 
     p = sync_playwright().start()
@@ -36,7 +37,7 @@ def browser(w=1920, h=1080, scale=1, **kw):
     return p, b, new_page(b, w, h, scale, **kw)
 
 
-def new_page(b, w=1920, h=1080, scale=1, **kw):
+def new_page(b, w=1920, h=1080, scale: float = 1, **kw):
     pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=scale, **kw)
     pg.on("pageerror", lambda e: print("pageerror:", e))
     return pg
@@ -57,7 +58,7 @@ def public_host(host):
     if host not in _HOST_OK:
         try:
             ips = {
-                ipaddress.ip_address(x[4][0].split("%")[0])  # pyright: ignore[reportAttributeAccessIssue] アドレスは str
+                ipaddress.ip_address(str(x[4][0]).split("%")[0])
                 for x in socket.getaddrinfo(host, None)
             }
         except (OSError, UnicodeError, ValueError):
@@ -118,12 +119,12 @@ def guard_web(pg, url):
             if not host or not (host == allow or public_host(host)):
                 print(f"止めた(内部向けのアドレス、または読み方がずれうる URL): {u}")
                 return None, u
-            u = c
+            u = cast(str, c)  # host があるなら c もある
             r = fetch(u)
             loc = r.headers.get("location")
             if not (300 <= r.status < 400 and loc):
                 return r, u
-            u = urllib.parse.urljoin(u, loc)  # pyright: ignore[reportArgumentType] u は上で None でないと確かめてある
+            u = urllib.parse.urljoin(u, loc)
         return None, u
 
     def handle(route):
@@ -162,7 +163,7 @@ def cmd_shot(ep, a):
         1280, 800, 2, service_workers="block"
     )  # Service Worker からのリクエストは route を通らない
     try:
-        pg.goto(guard_web(pg, url), wait_until="load", timeout=60000)  # pyright: ignore[reportArgumentType] 開けない URL なら guard_web が止める
+        pg.goto(guard_web(pg, url), wait_until="load", timeout=60000)
         pg.wait_for_timeout(2500)
         # 大きなバナーで題名が画面の外にあることがある。記事の h1 が上の方に来るようにスクロールする
         pg.evaluate("""() => { const t = (document.querySelector('meta[property="og:title"]') || {}).content || document.title;
@@ -207,7 +208,7 @@ def cmd_figures(ep, a):
 
     pg.on("response", on_response)
     try:
-        pg.goto(guard_web(pg, url), wait_until="load", timeout=60000)  # pyright: ignore[reportArgumentType] 開けない URL なら guard_web が止める
+        pg.goto(guard_web(pg, url), wait_until="load", timeout=60000)
         pg.evaluate(
             "async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)); } window.scrollTo(0, 0); }"
         )

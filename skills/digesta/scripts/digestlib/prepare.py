@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import urllib.parse
 import urllib.request
+from typing import cast
 
 from .common import (
     AUDIO_EXT,
@@ -464,9 +465,9 @@ def cmd_crop(ep, a):
         grab_frame(ep.video, t, raw)
         im = Image.open(raw).convert("L")
         W, H = im.size
-        px = im.load()
+        px = cast("Image.core.PixelAccess", im.load())
         dark = lambda v: v < 40
-        col = [sum(dark(px[x, y]) for y in range(0, H, 4)) / (H / 4) for x in range(W)]  # pyright: ignore[reportOptionalSubscript] 開いた画像の load() は None を返さない
+        col = [sum(dark(px[x, y]) for y in range(0, H, 4)) / (H / 4) for x in range(W)]
         # 左端から、暗くない列が続く範囲 = 共有画面。右端は、参加者タイルとの隙間になっている最も幅の広いほぼ黒い帯の手前。
         # 最初の黒い帯で切ると、共有画面の中の暗いサイドバーなどで止まってしまう
         x0 = next((x for x in range(W) if col[x] < 0.9), 0)
@@ -479,8 +480,7 @@ def cmd_crop(ep, a):
                     best, x1 = runlen, x - runlen
                 runlen = 0
         row = [
-            sum(dark(px[x, y]) for x in range(x0, x1, 4)) / max(1, (x1 - x0) / 4)  # pyright: ignore[reportOptionalSubscript] 開いた画像の load() は None を返さない
-            for y in range(H)
+            sum(dark(px[x, y]) for x in range(x0, x1, 4)) / max(1, (x1 - x0) / 4) for y in range(H)
         ]
         ys = [y for y in range(H) if row[y] < 0.9]
         y0, y1 = (ys[0], ys[-1] + 1) if ys else (0, H)
