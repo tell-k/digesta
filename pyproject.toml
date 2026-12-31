@@ -12,3 +12,8 @@ branch = true
 show_missing = true
 fail_under = 100
 exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.pyright]
+include = ["skills"]
+extraPaths = ["skills/digesta/scripts"]
+pythonVersion = "3.12"

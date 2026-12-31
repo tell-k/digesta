@@ -497,9 +497,9 @@ def check_diagram(sl):
             errs.append("combo.x は、重ならない名前を 2〜12 個")
         for k in ("bars", "line"):
             q = c.get(k) if isinstance(c.get(k), dict) else {}
-            v = q.get("values")
+            v = q.get("values")  # pyright: ignore[reportOptionalMemberAccess] q は dict
             if (
-                not is_text(q.get("label"))
+                not is_text(q.get("label"))  # pyright: ignore[reportOptionalMemberAccess] q は dict
                 or not isinstance(v, list)
                 or len(v) != len(names)
                 or not all(
@@ -643,7 +643,7 @@ def check_icons(ep, episode, cuts):
     ]
 
 
-def check_texts(ep, narration=True):
+def check_texts(ep, narration=True) -> tuple[list, list]:
     """episode.yaml / cuts.yaml / narration.md の誤りを集める。(エラー一覧, 警告一覧) を返す。
     ビルドで止まる誤り(YAML が読めない、章番号の不一致)と、できあがりがおかしくなる誤り(字幕が区間の外、原稿の見出し漏れ)を、ビルド前に出す。
     narration=False なら原稿を見ない(原稿を書く前の絵コンテ用)"""

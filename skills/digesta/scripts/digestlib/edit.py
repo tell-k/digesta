@@ -364,7 +364,7 @@ def overlays(ep, topic, warns):
                 raise ValueError(f"{field} の表示時間が不正")
             params = dict(item, kind=kind, d=d)
             if "items" in params:
-                params["items"] = "\n".join(str(x).replace("\n", " ") for x in params["items"])
+                params["items"] = "\n".join(str(x).replace("\n", " ") for x in params["items"])  # pyright: ignore[reportGeneralTypeIssues] items は上でリストと確かめてある
             if kind == "telop":
                 style = params.setdefault("style", "impact")
                 if style not in TELOP_STYLES:
@@ -549,7 +549,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
             ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},{style},,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
     if ep.wide and TOPIC_TITLE_POS[ep.cfg["topic_title"]]:
         title = re.sub(r"[{}\\\r\n]", " ", str(topic["title"]))
-        ass += f"Dialogue: 1,0:00:00.00,{ass_ts(min(end, 3))},Full,Topic,0,0,0,,{{{TOPIC_TITLE_POS[ep.cfg['topic_title']]}\\fs40\\fad(150,350)}}{ch}  /  {title}\n"
+        ass += f"Dialogue: 1,0:00:00.00,{ass_ts(min(end, 3))},Full,Topic,0,0,0,,{{{TOPIC_TITLE_POS[ep.cfg['topic_title']]}\\fs40\\fad(150,350)}}{ch}  /  {title}\n"  # pyright: ignore[reportPossiblyUnboundVariable] clips は 1 つ以上ある(check で確かめている)
     (seg / f"t{ch}{t}.ass").write_text(ass, encoding="utf-8")
     if overlap and n > 1:
         video, audio = "v0", "a0"
@@ -575,7 +575,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     plain = {
         k: v for k, v in specs.items() if v["type"] not in GRAPHIC
     }  # 図形のつなぎは重ね表示として描いた
-    layer = edges(ep, f"[{cv}]null", plain, end, ep.clip_size) if plain else None
+    layer = edges(ep, f"[{cv}]null", plain, end, ep.clip_size) if plain else None  # pyright: ignore[reportPossiblyUnboundVariable] clips は 1 つ以上ある(check で確かめている)
     base = layer + "," if layer else f"[{cv}]"
     if not ep.wide:
         fc.append(base + f"pad=1920:1080:44:104:color={ep.paper}[pv]")
@@ -585,11 +585,11 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     if "in" not in specs:
         fades += f"fade=t=in:st=0:d=0.3:color={ep.paper},"
     if "out" not in specs:
-        fades += f"fade=t=out:st={end - 0.3:.3f}:d=0.3:color={ep.paper},"
+        fades += f"fade=t=out:st={end - 0.3:.3f}:d=0.3:color={ep.paper},"  # pyright: ignore[reportPossiblyUnboundVariable] clips は 1 つ以上ある(check で確かめている)
     fc.append(
         f"{base}format=rgb24,subtitles=seg/t{ch}{t}.ass:fontsdir={FONT_CACHE},format=rgb24,{fades}{TOYUV}[v]"
     )
     fc.append("[ca]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB[a]")
-    write_seg(ep, inputs, ";".join(fc), end, out)
+    write_seg(ep, inputs, ";".join(fc), end, out)  # pyright: ignore[reportPossiblyUnboundVariable] clips は 1 つ以上ある(check で確かめている)
     mark(out, key)
-    return end, True
+    return end, True  # pyright: ignore[reportPossiblyUnboundVariable] clips は 1 つ以上ある(check で確かめている)

@@ -177,7 +177,7 @@ class Page:
         return sh
 
     def line(self, x1, y1, x2, y2, color="ink", lw=1.5, dash=False, arrow=False):
-        from lxml import etree
+        from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
         from pptx.enum.dml import MSO_LINE
         from pptx.enum.shapes import MSO_CONNECTOR
         from pptx.oxml.ns import qn
@@ -216,7 +216,7 @@ class Page:
             w,
             low,
             detail,
-            dsize,
+            dsize,  # pyright: ignore[reportArgumentType] size は小数も受ける
             False,
             "paper" if color == "paper" else "sub",
             align=al,
@@ -226,7 +226,7 @@ class Page:
 
     def table(self, x, y, w, h, widths, rows, name):
         """編集できる表。rows は [{cells: [(文, 揃え, 太字, 色)], fill, head}]。罫線は横だけ"""
-        from lxml import etree
+        from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
         from pptx.enum.text import MSO_ANCHOR
         from pptx.oxml.ns import qn
         from pptx.util import Pt
@@ -289,7 +289,7 @@ class Page:
 
     def bullets(self, x, y, w, h, items, size=16):
         """箇条書き。1 つの文字枠に入れるので、受け取った人が続けて書ける"""
-        from lxml import etree
+        from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
         from pptx.oxml.ns import qn
         from pptx.util import Pt
 
@@ -1650,7 +1650,7 @@ DRAW = {k: globals()[f"d_{k}"] for k in DECK_KINDS}
 
 def set_theme(prs, accent, font):
     """既定のテンプレートのテーマを、スタイルの色とフォントに置き換える"""
-    from lxml import etree
+    from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 
     mix = lambda c, k: "".join(
@@ -1735,7 +1735,7 @@ def set_layouts(prs):
 
 
 def page_number(p):
-    from lxml import etree
+    from lxml import etree  # pyright: ignore[reportAttributeAccessIssue] lxml に型の情報がない
     from pptx.oxml.ns import qn
 
     sh = p.box(
@@ -1842,10 +1842,10 @@ def cmd_deck(ep, a):
     prs.core_properties.author = str(d.get("author") or "")
     s = prs.slides.add_slide(cover)
     p = Page(s, "表紙")
-    p.write(s.shapes.title.text_frame, d["title"], W - M * 2, 96, 34, True, low=20)
+    p.write(s.shapes.title.text_frame, d["title"], W - M * 2, 96, 34, True, low=20)  # pyright: ignore[reportOptionalMemberAccess] 型紙に題の枠がある
     sub = "\n".join(str(d[k]) for k in ("subtitle", "date", "author") if d.get(k))
     if sub:
-        p.write(s.placeholders[1].text_frame, sub, W - M * 2, 70, 16, False, "sub")
+        p.write(s.placeholders[1].text_frame, sub, W - M * 2, 70, 16, False, "sub")  # pyright: ignore[reportAttributeAccessIssue] 2 つ目の枠は文字の枠
     else:
         s.placeholders[1]._element.getparent().remove(s.placeholders[1]._element)
     p.box(M, 158, 64, 5, fill="acc")
@@ -1855,7 +1855,7 @@ def cmd_deck(ep, a):
         s = prs.slides.add_slide(page)
         p = Page(s, f"{i} 枚目({kind})")
         pages.append(p)
-        p.write(s.shapes.title.text_frame, sl["heading"], W - M * 2, 62, 23, True, low=16)
+        p.write(s.shapes.title.text_frame, sl["heading"], W - M * 2, 62, 23, True, low=16)  # pyright: ignore[reportOptionalMemberAccess] 型紙に題の枠がある
         if sl.get("label"):
             p.box(M, 20, W - M * 2, 18, sl["label"], 11, True, "acc", align="left", pad=0)
         x, y, w, h = M, 114, W - M * 2, 376

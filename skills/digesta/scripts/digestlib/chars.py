@@ -268,7 +268,7 @@ def wipe_sprites(ep, d):
                 im.paste(var[eye], (0, 0), masks[eye])
             rgba = im.convert("RGBA")
             rgba.putalpha(alpha)
-            out = rgba.crop(box)
+            out = rgba.crop(box)  # pyright: ignore[reportArgumentType] numpy の整数も受ける
             out.save(sd / f"{mo}_{eye}.png")
             sheet.paste(out.convert("RGB").resize((200, 200)), (i * 200, j * 200))
     sheet.save(sd / "sheet.png")
@@ -478,9 +478,9 @@ def render_wipe(ep, voice, segs, out, narr_of):
     track = wipe_track(ep, voice, segs, fps, narr_of)
     S = int(D * 1.14)  # 人物は窓より少し大きく置き、揺れても縁が見えないようにする
     sp = {
-        (m, e): Image.open(d / "sprites" / f"{m}_{e}.png")
+        (m, e): Image.open(d / "sprites" / f"{m}_{e}.png")  # pyright: ignore[reportOptionalOperand] ワイプの設定があるときだけ呼ばれる
         .convert("RGBA")
-        .resize((S, S), Image.LANCZOS)
+        .resize((S, S), Image.Resampling.LANCZOS)
         for m in MOUTHS
         for e in EYES
     }
@@ -546,10 +546,10 @@ def render_wipe(ep, voice, segs, out, narr_of):
     blank = bytes(C * H * 4)
     for m, e, dx, dy, ang, a, show_name in track:
         if a <= 0:
-            proc.stdin.write(blank)
+            proc.stdin.write(blank)  # pyright: ignore[reportOptionalMemberAccess] stdin=PIPE で開いている
             continue
         ch = sp[(m, e)].rotate(
-            ang, resample=Image.BICUBIC, center=(S / 2, S * 0.9)
+            ang, resample=Image.Resampling.BICUBIC, center=(S / 2, S * 0.9)
         )  # 首の付け根あたりを中心に傾ける
         win = bg.copy()
         win.alpha_composite(ch, (round(P + (D - S) / 2 + dx), round(P + (D - S) * 0.15 + dy)))
@@ -564,8 +564,8 @@ def render_wipe(ep, voice, segs, out, narr_of):
             arr = np.asarray(frame).copy()
             arr[..., 3] = (arr[..., 3] * a).astype(np.uint8)
             frame = Image.fromarray(arr)
-        proc.stdin.write(frame.tobytes())
-    proc.stdin.close()
+        proc.stdin.write(frame.tobytes())  # pyright: ignore[reportOptionalMemberAccess] stdin=PIPE で開いている
+    proc.stdin.close()  # pyright: ignore[reportOptionalMemberAccess] stdin=PIPE で開いている
     if proc.wait():
         die("ワイプの映像を書き出せなかった")
     mark(out, key)

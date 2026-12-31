@@ -30,7 +30,7 @@ def main():
         sys.stdout,
         sys.stderr,
     ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
-        f.reconfigure(encoding="utf-8", errors="replace")
+        f.reconfigure(encoding="utf-8", errors="replace")  # pyright: ignore[reportAttributeAccessIssue] 標準出力は TextIOWrapper
     args = sys.argv[1:]
     since = None
     if "--since" in args:

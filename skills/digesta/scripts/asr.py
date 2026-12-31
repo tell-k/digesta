@@ -63,7 +63,7 @@ def audio(path):
 
 
 def model():
-    from faster_whisper import WhisperModel
+    from faster_whisper import WhisperModel  # pyright: ignore[reportMissingImports] faster-whisper は重いので、検査の環境に入れない
 
     device = os.environ.get("DIGESTA_ASR_DEVICE") or ("cuda" if cuda_works() else "cpu")
     compute = os.environ.get("DIGESTA_ASR_COMPUTE", "int8" if device == "cpu" else "float16")
@@ -75,7 +75,7 @@ def model():
 def cuda_works():
     """NVIDIA の GPU で文字起こしできるか。GPU があっても CUDA 12 や cuDNN 9 のライブラリが欠けていると、
     起こし始めたところでプロセスごと落ちることがある。別のプロセスで 1 秒の無音を起こして確かめる"""
-    import ctranslate2
+    import ctranslate2  # pyright: ignore[reportMissingImports] faster-whisper は重いので、検査の環境に入れない
 
     if ctranslate2.get_cuda_device_count() == 0:
         return False
@@ -430,8 +430,9 @@ def cut_edges(work, starts, cuts):
                 subs = cl.get("subs") or []
                 for kind, e, sub in (("頭", a, subs[:1]), ("終わり", b, subs[-1:])):
                     total += 1
-                    level = np.percentile(
-                        [db(u) for u in np.arange(e - 2, e + 2, 0.02)], 90
+                    level = np.percentile(  # pyright: ignore[reportCallIssue] percentile は list も受ける
+                        [db(u) for u in np.arange(e - 2, e + 2, 0.02)],  # pyright: ignore[reportArgumentType] percentile は list も受ける
+                        90,
                     )  # 周りの発話の大きさ
                     gap = min(db(e + d) for d in (-0.03, -0.015, 0, 0.015, 0.03)) - level
                     if gap < DIP or level < -50:  # 間で切れている、または周りが無音
@@ -525,7 +526,7 @@ def kana_morae(text, prev="a"):
         import pykakasi
 
         _KKS = pykakasi.kakasi()
-    text = "".join(_LETTER.get(c.lower(), _DIGIT.get(c, c)) for c in text)
+    text = "".join(_LETTER.get(c.lower(), _DIGIT.get(c, c)) for c in text)  # pyright: ignore[reportArgumentType, reportCallIssue] 辞書の値は str だけ
     hira = "".join(x["hira"] for x in _KKS.convert(text))
     out = []
     for i, ch in enumerate(hira):
@@ -555,7 +556,7 @@ MOMENTS = {
 
 def audio_peaks(video):
     import numpy as np
-    from faster_whisper.vad import get_speech_timestamps
+    from faster_whisper.vad import get_speech_timestamps  # pyright: ignore[reportMissingImports] faster-whisper は重いので、検査の環境に入れない
 
     log = subprocess.run(
         [
@@ -723,7 +724,7 @@ def moments(root, args):
             r"^\[(\d+):(\d+):(\d+)\] (.+)$", transcript.read_text(encoding="utf-8"), re.MULTILINE
         ):
             t = int(h) * 3600 + int(m) * 60 + int(s)
-            caps.append((t, t, "", text))
+            caps.append((t, t, "", text))  # pyright: ignore[reportArgumentType] caps は 4 つ組のリスト
     events = [
         (a, ["words"], 1)
         for a, _, _, text in caps
@@ -749,9 +750,9 @@ def moments(root, args):
     if "video" not in streams:
         sys.exit("moments には映像のある録画が必要")
     if "audio" in streams:
-        events.extend(audio_peaks(video))
+        events.extend(audio_peaks(video))  # pyright: ignore[reportArgumentType] events は 3 つ組のリスト
     if opts.visual:
-        events.extend(visual_peaks(video))
+        events.extend(visual_peaks(video))  # pyright: ignore[reportArgumentType] events は 3 つ組のリスト
     rows = list(moment_rows(events, caps, duration, weights))
     ranked = sorted(rows, key=lambda r: -r["score"])
     moment_sheet(video, ep.work / "moments.jpg", ranked[: opts.top], duration)
@@ -766,7 +767,7 @@ def main():
         sys.stdout,
         sys.stderr,
     ):  # Windows のパイプ出力は既定が cp932 で、日本語の一部の文字で落ちる。UTF-8 にそろえる
-        f.reconfigure(encoding="utf-8", errors="replace")
+        f.reconfigure(encoding="utf-8", errors="replace")  # pyright: ignore[reportAttributeAccessIssue] 標準出力は TextIOWrapper
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     cmd, root, args = sys.argv[1], Path(sys.argv[2]).resolve(), sys.argv[3:]
