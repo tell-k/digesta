@@ -115,6 +115,16 @@ class TestRun:
         # assert
         assert str(e.value) == "エラー: コマンド失敗: ffmpeg -i a.mp4 …\nboom"
 
+    def test_returns_result_when_failure_is_allowed(self, target, process):
+        # arrange
+        process(1)
+
+        # act
+        actual = target(["ffmpeg", "-i", "a.mp4"], check=False)
+
+        # assert
+        assert (actual.returncode, actual.stderr) == (1, "boom")
+
 
 class TestDurOf:
     @pytest.fixture
@@ -277,12 +287,10 @@ class TestFresh:
     )
     def test_tells_if_output_is_made_from_same_key(self, target, tmp_path, made, key, expected):
         # arrange
-        from digestlib.common import mark
-
         out = tmp_path / "a.wav"
         if made:
             out.write_bytes(b"wav")
-        mark(out, "k1")
+        (tmp_path / "a.wav.key").write_text("k1", encoding="utf-8")
 
         # act
         actual = target(out, key)
@@ -315,6 +323,23 @@ class TestMark:
 
         # assert
         assert (tmp_path / "a.wav.key").read_text(encoding="utf-8") == "k1"
+
+    def test_creates_empty_output_when_missing(self, target, tmp_path):
+        # act
+        target(tmp_path / "done", "k1")
+
+        # assert
+        assert (tmp_path / "done").read_bytes() == b""
+
+    def test_keeps_existing_output(self, target, tmp_path):
+        # arrange
+        (tmp_path / "a.wav").write_bytes(b"RIFF")
+
+        # act
+        target(tmp_path / "a.wav", "k1")
+
+        # assert
+        assert (tmp_path / "a.wav").read_bytes() == b"RIFF"
 
 
 class TestStyleDirs:

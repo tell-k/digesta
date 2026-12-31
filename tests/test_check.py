@@ -128,7 +128,7 @@ class TestCmdFrames:
     @pytest.fixture
     def ffmpeg(self, monkeypatch):
         """ffmpeg と ffprobe の代わり。どの区切りも 5 秒とし、抜いた時刻を記録して 480x270 の画像を書く"""
-        from digestlib import check
+        from digestlib import check, common
         from PIL import Image
 
         seeks = []
@@ -137,7 +137,7 @@ class TestCmdFrames:
             seeks.append(cmd[4])
             Image.new("RGB", (480, 270), "gray").save(cmd[-1])
 
-        monkeypatch.setattr(check, "run", run)
+        monkeypatch.setattr(common, "run", run)
         monkeypatch.setattr(check, "dur_of", lambda f: 5.0)
         return seeks
 

@@ -578,7 +578,7 @@ class TestCmdDeck:
             monkeypatch.setattr(
                 deck.shutil, "which", lambda name: path if name == "soffice" else None
             )
-            monkeypatch.setattr(deck.subprocess, "run", run)
+            monkeypatch.setattr(subprocess, "run", run)
             return seen
 
         return fake

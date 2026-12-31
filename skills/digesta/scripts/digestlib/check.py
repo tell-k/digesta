@@ -8,7 +8,7 @@ import shutil
 import yaml
 
 from .browser import browser
-from .common import VIDEO_EXT, die, dur_of, icon_source, run, ts
+from .common import CHAPTER_COLORS, VIDEO_EXT, die, dur_of, grab_frame, icon_source, report, ts
 from .edit import check_effects, overlays, timeline
 from .narration import apply_yomi, voice_ready, voice_sec
 from .slides import (
@@ -65,23 +65,7 @@ def cmd_frames(ep, a):
                 times.append(pos + min(length, d - pos) / 2)
         for t in times:
             out = tmp / f"{len(tiles):03d}.png"
-            run(
-                [
-                    "ffmpeg",
-                    "-v",
-                    "error",
-                    "-ss",
-                    f"{t:.2f}",
-                    "-i",
-                    f,
-                    "-frames:v",
-                    "1",
-                    "-vf",
-                    "scale=480:-1",
-                    "-y",
-                    out,
-                ]
-            )
+            grab_frame(f, f"{t:.2f}", out, "scale=480:-1")
             tiles.append((out, f"{starts.get(n, '')} {n} +{t:.1f}s"))
     cols = 4
     ims = [Image.open(t[0]) for t in tiles]
@@ -695,7 +679,7 @@ def check_texts(ep, narration=True):
     if not chapters:
         errs.append("episode.yaml: chapters がない")
     for i, ch in enumerate(chapters, 1):
-        if ch.get("color") not in ("coral", "magenta", "orange", "teal", "blue", "purple", "green"):
+        if ch.get("color") not in CHAPTER_COLORS:
             errs.append(f"episode.yaml: {i}章の color が不正({ch.get('color')})")
         if len(str(ch.get("title", ""))) > 20 and not ch.get("sub"):
             warns.append(
@@ -939,12 +923,7 @@ def cmd_plan(ep, a):
     """ビルド前の検査と尺の見積もり。ビルドは 10〜20 分かかるので、尺の調整はこの数字を見てから"""
     ep.need_digest()
     errs, warns = check_texts(ep)
-    for w in warns:
-        print("注意:", w)
-    for x in errs:
-        print("誤り:", x)
-    if errs:
-        die(f"{len(errs)} 件の誤りを直してから video を実行する")
+    report(errs, warns, "video を実行する")
     e, cuts, (cards, yomi) = ep.episode(), ep.cuts(), ep.narration()
     # 声の長さは、いまの設定の速さで測る。声がまだない(原稿や声を変えた)ものは文字数から
     secs = {
@@ -962,20 +941,16 @@ def cmd_plan(ep, a):
     total, talk, rows = 0.0, 0.0, []
 
     def add(name, d, how=""):
-        nonlocal total, talk
+        nonlocal total
         rows.append(f"  {ts(total):>8}  {name:<10} {d:5.1f}s{how}")
         total += d
-        if re.fullmatch(r"t\d+(_\d+)?", name):
-            talk += d
 
     if ep.card_on("opening"):
-        d, how = card_len("opening", 0.7)
-        add("opening", d, how)
+        add("opening", *card_len("opening", 0.7))
     for ch in e["chapters"]:
         n = ch["n"]
         if ep.card_on("chapter"):
-            d, how = card_len(f"ch{n}", 0.7)
-            add(f"ch{n}", d, how)
+            add(f"ch{n}", *card_len(f"ch{n}", 0.7))
         for t, topic in enumerate(cuts.get(n, [])):
             sls = topic_slides(topic)
             if sls:
@@ -985,23 +960,22 @@ def cmd_plan(ep, a):
                     _, _, d = slide_timing(ep, nm, cards, first, last, secs.get(nm))
                     how = "" if nm in ready else "*"
                     add(slide_seg_name(n, t, s_), d, how + " " + sl.get("kind", "text"))
+                    talk += d
                 continue
             d = max(off + length for _, _, off, length, _ in timeline(topic))
             add(f"t{n}{t}", d)
+            talk += d
         if ch.get("recap") and ep.card_on("recap"):
-            d, how = card_len(f"recap{n}", 0.8)
-            add(f"recap{n}", d, how)
+            add(f"recap{n}", *card_len(f"recap{n}", 0.8))
     if e.get("ending") and ep.card_on("ending"):
         if ep.image("1920").exists():
-            d, how = card_len("ending", 1.5)
-            add("ending", d, how)
+            add("ending", *card_len("ending", 1.5))
         else:
             print(
                 "注意: グラレコ画像がまだないので、ending カードは入らない(先に image を実行する)"
             )
     if e.get("outro") and ep.card_on("outro"):
-        d, how = card_len("outro", 3.0)
-        add("outro", d, how)
+        add("outro", *card_len("outro", 3.0))
     print("\n".join(rows))
     if heads := headings(cuts):
         print("見出しの列(続けて読んで、話が飛ばないか確かめる):")

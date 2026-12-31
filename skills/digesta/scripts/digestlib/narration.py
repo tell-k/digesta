@@ -154,20 +154,25 @@ def gemini_post(url, body, what, timeout, hint=""):
     die(f"{what}: すべてのキー({len(keys)} 本)が上限に達した{hint}")
 
 
-def gemini_audio(body, what):
+def gemini_media(body, what, kind, label, timeout):
+    """Gemini に body を送り、応答の最後の kind(audio / image)をバイト列で返す。label はエラーに出す呼び名"""
     res = gemini_post(
-        "https://generativelanguage.googleapis.com/v1beta/interactions", body, what, timeout=900
+        "https://generativelanguage.googleapis.com/v1beta/interactions", body, what, timeout=timeout
     )
-    audio = [
+    found = [
         c
         for s in res.get("steps", [])
         if s.get("type") == "model_output"
         for c in s.get("content", [])
-        if c.get("type") == "audio"
+        if c.get("type") == kind
     ]
-    if not audio:
-        die(f"{what}: 音声が返ってこなかった: " + json.dumps(res, ensure_ascii=False)[:600])
-    return base64.b64decode(audio[-1]["data"])
+    if not found:
+        die(f"{what}: {label}が返ってこなかった: " + json.dumps(res, ensure_ascii=False)[:600])
+    return base64.b64decode(found[-1]["data"])
+
+
+def gemini_audio(body, what):
+    return gemini_media(body, what, "audio", "音声", 900)
 
 
 def tts(ep, text, dst, voice=None):

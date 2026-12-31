@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 from .common import FONT_CACHE, die, fresh, mark, sha
-from .narration import gemini_post
+from .narration import gemini_media
 
 
 def gemini_image(ep, prompt, dst, src=None):
@@ -36,22 +36,7 @@ def gemini_image(ep, prompt, dst, src=None):
             "image_size": "1K",
         },
     }
-    res = gemini_post(
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
-        body,
-        "Gemini 画像生成",
-        timeout=600,
-    )
-    imgs = [
-        c
-        for st in res.get("steps", [])
-        if st.get("type") == "model_output"
-        for c in st.get("content", [])
-        if c.get("type") == "image"
-    ]
-    if not imgs:
-        die("Gemini 画像生成: 画像が返ってこなかった: " + json.dumps(res, ensure_ascii=False)[:600])
-    dst.write_bytes(base64.b64decode(imgs[-1]["data"]))
+    dst.write_bytes(gemini_media(body, "Gemini 画像生成", "image", "画像", 600))
 
 
 def chars_spec(ep):
@@ -236,7 +221,8 @@ def wipe_sprites(ep, d):
     )
     sd = d / "sprites"
     sd.mkdir(exist_ok=True)
-    if fresh(sd / "sheet.png", key):
+    skey = sd / "sprites.key"  # wipe_key() が読む鍵
+    if (sd / "sheet.png").exists() and skey.exists() and skey.read_text(encoding="utf-8") == key:
         return
     base = Image.open(d / "base.jpg").convert("RGB")
     var = {n: Image.open(d / f"{n}.jpg").convert("RGB").resize(base.size) for n in WIPE_VARIANTS}
@@ -286,8 +272,7 @@ def wipe_sprites(ep, d):
             out.save(sd / f"{mo}_{eye}.png")
             sheet.paste(out.convert("RGB").resize((200, 200)), (i * 200, j * 200))
     sheet.save(sd / "sheet.png")
-    mark(sd / "sheet.png", key)
-    (sd / "sprites.key").write_text(key, encoding="utf-8")
+    skey.write_text(key, encoding="utf-8")
 
 
 def wipe_track(ep, voice, segs, fps, narr_of):

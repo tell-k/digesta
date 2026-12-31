@@ -5,11 +5,22 @@ import math
 import re
 import shutil
 import subprocess
-import urllib.error
 import urllib.parse
 import urllib.request
 
-from .common import AUDIO_EXT, FONT_CACHE, SKILL, VIDEO_EXT, die, dur_of, icon_source, run, sha, ts
+from .common import (
+    AUDIO_EXT,
+    FONT_CACHE,
+    SKILL,
+    VIDEO_EXT,
+    die,
+    dur_of,
+    grab_frame,
+    icon_source,
+    run,
+    sha,
+    ts,
+)
 
 
 def font_path(fn):
@@ -406,22 +417,11 @@ def cmd_sheet(ep, a):
         f.unlink()
     times = list(range(a.step // 2, int(d), a.step))
     for t in times:
-        run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-ss",
-                t,
-                "-i",
-                v,
-                "-frames:v",
-                "1",
-                "-vf",
-                f"scale=640:-1,drawtext=text='{t // 60}m{t % 60:02d}s ({t}s)':fontcolor=yellow:fontsize=30:box=1:boxcolor=black@0.7:x=8:y=8",
-                "-y",
-                tmp / f"{t:05d}.jpg",
-            ]
+        grab_frame(
+            v,
+            t,
+            tmp / f"{t:05d}.jpg",
+            f"scale=640:-1,drawtext=text='{t // 60}m{t % 60:02d}s ({t}s)':fontcolor=yellow:fontsize=30:box=1:boxcolor=black@0.7:x=8:y=8",
         )
     cols = 4
     run(
@@ -449,23 +449,7 @@ def cmd_grid(ep, a):
     ep.need_digest()
     for t in a.args:
         out = ep.work / f"grid_{float(t):g}.jpg"
-        run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-ss",
-                t,
-                "-i",
-                ep.video,
-                "-frames:v",
-                "1",
-                "-vf",
-                "drawgrid=w=100:h=100:t=1:c=red@0.6",
-                "-y",
-                out,
-            ]
-        )
+        grab_frame(ep.video, t, out, "drawgrid=w=100:h=100:t=1:c=red@0.6")
         print(out, "(赤線は 100px 間隔。crop は 幅:高さ:左:上)")
 
 
@@ -477,7 +461,7 @@ def cmd_crop(ep, a):
 
     for t in a.args:
         raw = ep.work / f"crop_{float(t):g}.png"
-        run(["ffmpeg", "-v", "error", "-ss", t, "-i", ep.video, "-frames:v", "1", "-y", raw])
+        grab_frame(ep.video, t, raw)
         im = Image.open(raw).convert("L")
         W, H = im.size
         px = im.load()
