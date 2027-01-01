@@ -51,8 +51,6 @@ GRAPHIC = (
     "doors",
 )
 BAND_AT, BAND_SEC = 0.3, 4.0  # compact の章の帯を出す位置と長さ(秒)
-# 切り抜きの字幕の色(common.py の ASS_HEAD の Sub と、full_ass_head の Full): frame の文字、wide の文字、wide の縁取り
-SUB_INK, FULL_INK, FULL_EDGE = (0x2B, 0x26, 0x22), (255, 255, 255), (0x14, 0x14, 0x14)
 # telop / lower_third の組み込みの型(assets/overlay.html)
 TELOP_STYLES = (
     "impact",
@@ -491,40 +489,11 @@ def render_overlay(ep, browser, item, force):
     return fd
 
 
-def rgb(color):
-    """#rrggbb か 0xrrggbb を (赤, 緑, 青) にする"""
-    return tuple(bytes.fromhex(color[-6:]))
-
-
-def contrast(a, b):
-    """2 色のコントラスト比(WCAG 2)"""
-
-    def luminance(color):
-        r, g, b = (
-            x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
-            for x in (v / 255 for v in color)
-        )
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def readable(color, toward, back, ratio):
-    """color を toward に少しずつ近づけ、back とのコントラスト比が ratio 以上になった最初の色"""
-    steps = (
-        tuple(round(c + (t - c) * i / 100) for c, t in zip(color, toward, strict=True))
-        for i in range(101)
-    )
-    return next((c for c in steps if contrast(c, back) >= ratio), toward)
-
-
 def karaoke_colors(ep):
-    """karaoke の字幕の (話した後の色, 話す前の色)。話した後はスタイルの accent を、読める明るさに寄せて使う"""
-    accent = rgb(ep.style.get("accent", "#215496"))
+    """karaoke の字幕の (話した後の色, 話す前の色)。録画の上では、スタイルの accent は暗くて沈むので黄を使う"""
     if ep.wide:
-        return readable(accent, (255, 255, 255), FULL_EDGE, 7), FULL_INK
-    return readable(accent, (0, 0, 0), rgb(ep.paper), 4.5), SUB_INK
+        return (0xFF, 0xE1, 0x3C), (0xFF, 0xFF, 0xFF)
+    return tuple(bytes.fromhex(ep.style.get("accent", "#215496")[1:])), (0x76, 0x76, 0x76)
 
 
 def karaoke_text(chunks, lo, hi, colors):

@@ -5,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
 CLIPS = [{"start": 0, "end": 10}, {"start": 20, "end": 30}]
 
@@ -787,48 +786,6 @@ class TestRenderOverlay:
         )
 
 
-class TestContrast:
-    @pytest.fixture
-    def target(self):
-        from digestlib.edit import contrast
-
-        return contrast
-
-    @pytest.mark.parametrize(
-        ("color", "expected"),
-        [((0, 0, 0), 21), ((0x76, 0x76, 0x76), 4.54), ((255, 255, 255), 1)],
-    )
-    def test_returns_wcag_ratio_to_white(self, target, color, expected):
-        # act
-        actual = target(color, (255, 255, 255))
-
-        # assert
-        assert round(actual, 2) == expected
-
-
-class TestReadable:
-    @pytest.fixture
-    def target(self):
-        from digestlib.edit import readable
-
-        return readable
-
-    @pytest.mark.parametrize(
-        ("color", "toward", "back", "expected"),
-        [
-            pytest.param((200, 0, 0), (0, 0, 0), (255, 255, 255), (200, 0, 0), id="もう読める"),
-            pytest.param((255,) * 3, (0, 0, 0), (255,) * 3, (117,) * 3, id="読める所まで近づける"),
-            pytest.param((40, 0, 0), (0, 0, 0), (20, 20, 20), (0, 0, 0), id="届かない"),
-        ],
-    )
-    def test_moves_color_until_readable(self, target, color, toward, back, expected):
-        # act
-        actual = target(color, toward, back, 4.5)
-
-        # assert
-        assert actual == expected
-
-
 class TestKaraokeColors:
     @pytest.fixture
     def target(self):
@@ -836,40 +793,22 @@ class TestKaraokeColors:
 
         return karaoke_colors
 
-    @pytest.fixture
-    def styles(self):
-        """同梱のスタイルの (style.yaml, 背景色)"""
-        from digestlib.common import STYLES
-
-        loaded = {
-            f.parent.name: yaml.safe_load(f.read_text(encoding="utf-8"))
-            for f in STYLES.glob("*/style.yaml")
-        }
-        return {
-            name: (x, x["paper"] if isinstance(x["paper"], str) else f"0x{x['paper']:06x}")
-            for name, x in loaded.items()
-        }
-
     @pytest.mark.parametrize(
-        ("wide", "back", "ratio", "before"),
-        [(True, "141414", 7, (255, 255, 255)), (False, None, 4.5, (0x2B, 0x26, 0x22))],
+        ("wide", "expected"),
+        [
+            pytest.param(True, ((255, 225, 60), (255, 255, 255)), id="録画の上は黄と白"),
+            pytest.param(False, ((255, 0, 0), (118, 118, 118)), id="枠付きは accent と灰色"),
+        ],
     )
-    def test_is_readable_in_every_style(self, target, styles, wide, back, ratio, before):
+    def test_returns_colors_for_layout(self, target, ep, wide, expected):
+        # arrange
+        ep.wide = wide
+
         # act
-        actual = {
-            name: target(SimpleNamespace(wide=wide, style=style, paper=paper))
-            for name, (style, paper) in styles.items()
-        }
+        actual = target(ep)
 
         # assert
-        from digestlib.edit import contrast
-
-        unreadable = [
-            name
-            for name, (after, _) in actual.items()
-            if contrast(after, tuple(bytes.fromhex(back or styles[name][1][2:]))) < ratio
-        ]
-        assert (unreadable, {x[1] for x in actual.values()}) == ([], {before})
+        assert actual == expected
 
 
 class TestKaraokeText:
@@ -1127,7 +1066,7 @@ class TestBuildTopic:
         _, built = target(*args)
 
         # assert
-        color = "{\\pos(960,972)}{\\1c&H224699&\\2c&H22262B&}"
+        color = "{\\pos(960,972)}{\\1c&H224699&\\2c&H767676&}"
         assert (built, ass.read_text(encoding="utf-8").splitlines(), caption_cues(ass, 0)) == (
             True,
             [
