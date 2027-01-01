@@ -88,6 +88,8 @@ DEFAULTS = {
     # カードを減らして録画を早く見せる(wide / frame)。章カードの代わりに、章の最初の切り抜きへ章名の帯を重ねる(frame は枠に章が出るので帯なし)。
     # 章ごとのまとめカードも出さず、episode.yaml の summary(全体のまとめ)を 1 枚だけ出す
     "compact": False,
+    # 録画の切り抜きの字幕を、話した所まで色を変える。光るのは、語の時刻(asr.py windows --asr)があり、文が発話とほぼ同じ字幕だけ
+    "karaoke": False,
     "topic_title": "top-left",  # layout: wide で冒頭 3 秒だけ出す話題名の位置: top-left / top-right / none。録画の左上にロゴがあるなら top-right
     "size": "1920x1080",  # layout: full のみ 1080x1920 も選べる
     "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
@@ -450,6 +452,9 @@ class Ep:
             die(f"設定 compact は true / false(いまは {self.compact!r})")
         if self.compact and self.full:
             die("compact は layout: wide / frame で使う(full で出すカードは full_cards で選ぶ)")
+        self.karaoke = self.cfg["karaoke"]
+        if not isinstance(self.karaoke, bool):
+            die(f"設定 karaoke は true / false(いまは {self.karaoke!r})")
         if self.cfg["topic_title"] not in TOPIC_TITLE_POS:
             die(
                 f"設定 topic_title は {' / '.join(TOPIC_TITLE_POS)}(いまは {self.cfg['topic_title']!r})"
