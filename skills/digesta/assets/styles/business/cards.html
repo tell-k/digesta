@@ -93,7 +93,7 @@
 <script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
 <script>
   const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-  const id = q.id || "opening", CH = EP.chapters, ch = CH[(+q.ch || 1) - 1], pal = PAL[ch.color];
+  const id = q.id || "opening", CH = EP.chapters, ch = q.ch === "all" ? EP.summary : CH[(+q.ch || 1) - 1], pal = PAL[ch.color];
   const ND = +q.nd || 8;
   const el = document.getElementById(id);
   el.classList.add("on");

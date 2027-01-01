@@ -48,6 +48,7 @@ GRAPHIC = (
     "shutter",
     "doors",
 )
+BAND_AT, BAND_SEC = 0.3, 4.0  # compact の章の帯を出す位置と長さ(秒)
 # telop / lower_third の組み込みの型(assets/overlay.html)
 TELOP_STYLES = (
     "impact",
@@ -387,6 +388,21 @@ def overlays(ep, topic, warns):
             yield pos, d, params
 
 
+def chapter_band(ep, e, ch, t):
+    """compact の章の帯(位置、長さ、描くもの)。章の最初の話題にだけ重ねる。frame は枠に章名が出るので要らない"""
+    if not (ep.compact and ep.wide and t == 0):
+        return []
+    c = e["chapters"][ch - 1]
+    item = {"kind": "chapter", "style": "chapter", "d": BAND_SEC, "text": c["title"], "sub": ch}
+    # 章の色は、スタイルの JS にある PAL から読む(カードと同じ色にする)
+    for f in sorted(ep.style_dir.glob("*.js")):
+        if m := re.search(
+            rf'\b{c["color"]}: {{ hex: "(#[0-9a-fA-F]{{6}})"', f.read_text(encoding="utf-8")
+        ):
+            item["color"] = m[1]
+    return [(BAND_AT, BAND_SEC, item)]
+
+
 def overlay_fonts(ep, style):
     """組み込みの型が使う見出し用のフォントを揃え、lib/overlay-fonts.css を書く"""
     need = ["NotoSansJP-Black.ttf"] + ([STYLE_FONTS[style]] if style in STYLE_FONTS else [])
@@ -487,7 +503,11 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     key = sha("topic", clips, crop_ch, clean, head, ep.paper, ep.fps, frame_key, v.stat().st_size)
     layers = [
         (pos, d, render_overlay(ep, browser, item, force))
-        for pos, d, item in [*overlays(ep, topic, []), *graphic_layers(topic)]
+        for pos, d, item in [
+            *chapter_band(ep, e, ch, t),
+            *overlays(ep, topic, []),
+            *graphic_layers(topic),
+        ]
     ]
     if layers:
         key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])

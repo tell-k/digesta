@@ -1,7 +1,7 @@
 # ナレーション原稿
 
 <!-- 見出し(## の後)がカード名。本文を書き換えて video を実行すると、変わったカードだけ音声を作り直し、そのカードだけ撮り直す。
-     カード名: opening / ch1, ch2, … / recap1, recap2, … / ending / outro
+     カード名: opening / ch1, ch2, … / recap1, recap2, … / ending / outro(compact: true では ch と recap の代わりに summary)
      見出しごと消すと、そのカードはナレーションなしになる。 -->
 
 ## opening

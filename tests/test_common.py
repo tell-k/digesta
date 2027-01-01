@@ -539,6 +539,11 @@ class TestEp:
             ({"narration_speed": True}, "narration_speed は 0.5〜2.0 の数(いまは True)"),
             ({"narration_speed": "1.0"}, "narration_speed は 0.5〜2.0 の数(いまは '1.0')"),
             ({"layout": "tall"}, "設定 layout は wide / frame / full(いまは 'tall')"),
+            ({"compact": "yes"}, "設定 compact は true / false(いまは 'yes')"),
+            (
+                {"compact": True, "layout": "full"},
+                "compact は layout: wide / frame で使う(full で出すカードは full_cards で選ぶ)",
+            ),
             ({"size": "640x480"}, "size は 1920x1080 / 1080x1920"),
             ({"size": "1080x1920"}, "縦型は layout: full、ワイプなしで指定する"),
             (
@@ -746,9 +751,10 @@ class TestEpCardOn:
     @pytest.mark.parametrize(
         ("settings", "expected"),
         [
-            ({}, (True, True)),
-            ({"layout": "full"}, (True, False)),
-            ({"layout": "full", "full_cards": ["recap", " chapter "]}, (False, True)),
+            ({}, (True, True, False)),
+            ({"compact": True}, (True, False, True)),
+            ({"layout": "full"}, (True, False, False)),
+            ({"layout": "full", "full_cards": ["recap", " chapter "]}, (False, True, False)),
         ],
     )
     def test_tells_if_card_is_shown(self, target, project, settings, expected):
@@ -756,7 +762,7 @@ class TestEpCardOn:
         ep = target(project(settings))
 
         # act
-        actual = (ep.card_on("opening"), ep.card_on("chapter"))
+        actual = tuple(map(ep.card_on, ("opening", "chapter", "summary")))
 
         # assert
         assert actual == expected
@@ -990,6 +996,38 @@ class TestEpEpisode:
 
         # assert
         assert str(e.value) == "エラー: digest/episode.yaml がない"
+
+    def test_fills_summary_to_be_drawn_as_recap(self, target, digest):
+        # arrange
+        episode = {"series": "表彰式", "chapters": [], "summary": {"recap": [{"text": "10名"}]}}
+
+        # act
+        actual = target(digest(episode)).episode()["summary"]
+
+        # assert
+        assert actual == {
+            "who": "",
+            "face": [],
+            "color": "blue",
+            "recap": [{"text": "10名"}],
+            "n": 0,
+            "title": "表彰式",
+            "recap_title": "まとめ",
+        }
+
+    def test_dies_on_unknown_summary_color(self, target, digest):
+        # arrange
+        ep = target(digest({"chapters": [], "summary": {"color": "red"}}))
+
+        # act
+        with pytest.raises(SystemExit) as e:
+            ep.episode()
+
+        # assert
+        assert (
+            str(e.value)
+            == "エラー: episode.yaml: summary の color は coral/magenta/orange/teal/blue/purple/green のどれか"
+        )
 
     def test_dies_on_unknown_chapter_color(self, target, digest):
         # arrange

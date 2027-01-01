@@ -233,8 +233,8 @@ def ep_slice(e, kind, ch=None):
         ]
     if kind == "recap":
         return [foot, pick(("n", "who", "color", "face", "deco", "recap", "recap_title", "char"))]
-    if kind == "ending":
-        return [foot, e.get("ending")]
+    if kind in ("summary", "ending"):
+        return [foot, e.get(kind)]
     return [foot, e.get("outro"), e.get("credit")]
 
 

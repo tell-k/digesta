@@ -415,6 +415,57 @@ class TestCheckTexts:
         )
         assert expected == actual
 
+    def test_reports_problems_of_compact(self, target, meeting):
+        # arrange
+        topic = {
+            "title": "授与",
+            "clips": [{"start": 10, "end": 30}],
+            "lower_third": [{"at": 12, "name": "山田"}, {"at": 20, "name": "鈴木"}],
+        }
+        chapters = [*EPISODE["chapters"], {"title": "閉式", "color": "blue"}]
+        ep = meeting(
+            {"chapters": chapters}, [{"chapter": 1, "topics": [topic]}], settings={"compact": True}
+        )
+        (ep.root / "rec.mp4").write_bytes(b"mp4")
+
+        # act
+        actual = target(ep, narration=False)
+
+        # assert
+        expected = (
+            [],
+            [
+                "episode.yaml: compact では章ごとのまとめが出ない。全体のまとめを summary に書く",
+                "cuts.yaml: 2章の切り抜きがない(章が動画に出ない)",
+                (
+                    "cuts.yaml: 1章「授与」の 12秒の重ね表示が、冒頭 4.3 秒の章の帯と重なるかもしれない。"
+                    "後ろへずらす"
+                ),
+            ],
+        )
+        assert expected == actual
+
+    def test_requires_style_that_draws_summary(self, target, meeting):
+        # arrange
+        ep = meeting(
+            {**EPISODE, "summary": {"recap": [{"text": "い" * 25}]}},
+            CUTS,
+            settings={"compact": True},
+        )
+        (ep.style_dir / "cards.html").write_text("EP.chapters", encoding="utf-8")
+
+        # act
+        actual = target(ep, narration=False)
+
+        # assert
+        expected = (
+            [
+                "スタイル doodle の cards.html が全体のまとめに対応していない(references/styles.md の cards.html)"
+            ],
+            ["episode.yaml: 全体のまとめ「いいいいいいいいいいいい…」が長い(25字。目安 22 字)"],
+        )
+        assert expected == actual
+
     def test_reports_mismatch_of_chapters_and_narration(self, target, meeting):
         # act
         actual = target(meeting({"chapters": []}, [{"chapter": 2}], "## ch1\n章です\n"))
@@ -651,6 +702,23 @@ class TestCmdPlan:
             "誤り: episode.yaml がない\n誤り: cuts.yaml がない\n",
         )
         assert expected == (str(e.value), capsys.readouterr().out)
+
+    def test_estimates_length_of_compact_video(self, target, meeting, capsys):
+        # arrange
+        ep = meeting(
+            {**EPISODE, "summary": {"recap": [{"text": "まとめ"}]}},
+            CUTS,
+            "## opening\nこんにちは\n## t1-1\n話です\n## summary\nまとめ\n",
+            {"compact": True},
+        )
+        (ep.style_dir / "cards.html").write_text("EP.summary", encoding="utf-8")
+
+        # act
+        target(ep, SimpleNamespace(minutes=None))
+
+        # assert
+        rows = capsys.readouterr().out.splitlines()
+        assert [x.split()[1] for x in rows[:3]] == ["opening", "t10", "summary"]
 
     def test_estimates_length_of_every_card_and_topic(self, target, meeting, capsys):
         # arrange

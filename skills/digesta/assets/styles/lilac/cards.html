@@ -111,7 +111,7 @@
 <script src="pict.js"></script><script src="episode.js"></script><script src="icons.js"></script>
 <script>
   const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-  const id = q.id || "opening", CH = EP.chapters, ch = CH[(+q.ch || 1) - 1];
+  const id = q.id || "opening", CH = EP.chapters, ch = q.ch === "all" ? EP.summary : CH[(+q.ch || 1) - 1];
   const ND = +q.nd || 8;
   const el = document.getElementById(id);
   el.classList.add("on");
@@ -153,7 +153,7 @@
   }
   if (id === "recap") {
     const items = (ch.recap || []).slice(0, 3), step = Math.max(1.4, ND * 0.26);
-    el.innerHTML = card + `<div class="abs kick in">第 ${ch.n} 章のまとめ</div>
+    el.innerHTML = card + `<div class="abs kick in">${ch.n ? `第 ${ch.n} 章の` : "全体の"}まとめ</div>
       <h2 class="abs in" style="--d:.1s">${acc(ch.recap_title || ch.title)}</h2>
       <div class="abs rows">` +
       items.map((r, i) => { const last = items.length > 1 && i === items.length - 1; return `

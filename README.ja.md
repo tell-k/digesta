@@ -239,6 +239,8 @@ GEMINI_API_KEY=ここにキー
   - `digest/cuts.yaml` を直して `video`
 - **カードの文言(タイトル、まとめ、締めの告知)**
   - `digest/episode.yaml` を直して `video`
+- **カードを減らして、録画を早く見せる**
+  - `digesta.md` に `compact: true` を書く。章名は録画に重ねる帯になり、まとめは最後の 1 枚だけになる(`episode.yaml` の `summary` と `narration.md` の `## summary` を書く)
 - **声、BGM の有無や音量、議事録の形式**
   - 会議かプロジェクトの `digesta.md` の設定を直して `video` / `minutes`
 - **スタイル(手描き風 ↔ ビジネス)**

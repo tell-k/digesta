@@ -38,7 +38,7 @@ from .common import (
     ts,
     write_captions,
 )
-from .edit import build_topic, write_seg
+from .edit import build_topic, chapter_band, write_seg
 from .narration import cmd_narration, gemini_key_source
 from .prepare import ep_slice, sync_lib
 from .slides import (
@@ -88,6 +88,8 @@ def cmd_video(ep, a):
         plan += [("topic", n, t) for t in range(len(cuts.get(n, [])))]
         if ch.get("recap") and ep.card_on("recap"):
             plan.append((f"recap{n}", f"id=recap&ch={n}", 0.8, ep_slice(e, "recap", n)))
+    if e.get("summary") and ep.card_on("summary"):
+        plan.append(("summary", "id=recap&ch=all", 0.8, ep_slice(e, "summary")))
     if e.get("ending") and img.exists() and ep.card_on("ending"):
         plan.append(
             (
@@ -177,7 +179,9 @@ def cmd_video(ep, a):
                         lead0,
                     )
                 continue
-            if any(cuts[ch][t].get(k) for k in ("telop", "lower_third", "overlays")):
+            if chapter_band(ep, e, ch, t) or any(
+                cuts[ch][t].get(k) for k in ("telop", "lower_third", "overlays")
+            ):
                 page()
             d, did = build_topic(ep, e, ch, t, cuts[ch][t], frame, seg, a.force, b)
             if did:
