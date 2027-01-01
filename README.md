@@ -281,6 +281,7 @@ Each file starts with a settings block between `---` lines. Meeting settings ove
 | `bgm_prompt` | English text | Style default | Music prompt for Lyria (doodle: laid-back ukulele, business: calm piano). All are slow with no percussion, so they hold up at 1.5x / 2x playback |
 | `clean_audio` | `true` / `false` | `true` | Light cleanup of the source audio (low-cut, mild denoise, mild compression) |
 | `credit` | String | empty | Credit line at the bottom of the closing card |
+| `compact` | `true` / `false` | `false` | Fewer cards, so the recording starts sooner: chapter names become a band over the recording, and there is a single recap card at the end. Suits ceremonies and events where the recording is the main attraction |
 | `output_dir` | Path | `output` | Where deliverables go |
 | `file_names` | `en` / `ja` | `en` | Deliverable file names. `en`: `_digest.mp4` / `_summary.md` / `_graphic_4k.png` / `_thumbnail.png`; `ja`: `_ダイジェスト.mp4` / `_要約.md` / `_グラレコ_4k.png` / `_サムネイル.png` |
 | `video` | File name | auto | Which recording to use when there are several |
