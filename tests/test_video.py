@@ -177,6 +177,24 @@ class TestCmdVideo:
             == "エラー: カードが 1 枚もない。layout: full でも full_cards に opening か outro を 1 つは入れる"
         )
 
+    def test_replaces_chapter_cards_when_compact(self, target, meeting, world, args):
+        # arrange
+        ep = meeting(
+            {"compact": True},
+            {
+                "chapters": [{"title": "一章", "color": "teal", "recap": ["要点"]}],
+                "summary": {"recap": [{"text": "全体"}]},
+            },
+            [{"title": "切り抜き", "clips": [{"start": 0, "end": 5}]}],
+        )
+
+        # act
+        target(ep, args)
+
+        # assert
+        actual = (ep.work / "seg/list.txt").read_text(encoding="utf-8")
+        assert actual == "file 'c_opening.mkv'\nfile 't10.mkv'\nfile 'c_summary.mkv'\n"
+
     def test_joins_cards_and_topics_in_order(self, target, meeting, world, args, tmp_path):
         # arrange
         ep = meeting(

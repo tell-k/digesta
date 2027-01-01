@@ -26,6 +26,8 @@ def ep(tmp_path):
         paper="#fffdf7",
         clip_size=(1280, 720),
         wide=False,
+        compact=False,
+        style_dir=root / "style",
         style={"subtitle_font": "Noto Sans JP Bold", "accent": "#ff0000"},
         cfg={"clean_audio": True, "topic_title": "top-left"},
         ass_head="[sub]\n",
@@ -561,6 +563,54 @@ class TestOverlays:
 
         # assert
         assert str(e.value).split("(使える")[0] == expected
+
+
+class TestChapterBand:
+    @pytest.fixture
+    def target(self):
+        from digestlib.edit import chapter_band
+
+        return chapter_band
+
+    @pytest.fixture
+    def episode(self):
+        return {"chapters": [{"title": "表彰", "color": "teal"}]}
+
+    @pytest.mark.parametrize(
+        ("compact", "wide", "topic"), [(False, True, 0), (True, False, 0), (True, True, 1)]
+    )
+    def test_skips_band(self, target, ep, episode, compact, wide, topic):
+        # arrange
+        ep.compact, ep.wide = compact, wide
+
+        # act
+        actual = target(ep, episode, 1, topic)
+
+        # assert
+        assert actual == []
+
+    def test_uses_chapter_color_of_style(self, target, ep, episode):
+        # arrange
+        ep.compact = ep.wide = True
+        ep.style_dir.mkdir()
+        (ep.style_dir / "pict.js").write_text(
+            'const PAL = { teal: { hex: "#11a08f", tint: "#dcf4f0" } };', encoding="utf-8"
+        )
+        (ep.style_dir / "rough.js").write_text("", encoding="utf-8")
+
+        # act
+        actual = target(ep, episode, 1, 0)
+
+        # assert
+        item = {
+            "kind": "chapter",
+            "style": "chapter",
+            "d": 4.0,
+            "text": "表彰",
+            "sub": 1,
+            "color": "#11a08f",
+        }
+        assert actual == [(0.3, 4.0, item)]
 
 
 class TestOverlayFonts:

@@ -85,6 +85,9 @@ DEFAULTS = {
     # 画面の型。frame = 会議ダイジェストの型(枠・章の一覧・字幕の帯に 1344x756 のスライド、章カード・まとめカード)。
     # full = 枠なしの全画面(Web サービスの紹介動画など)。スライドは 1920x1080 で描き、カードは full_cards に挙げたものだけ出す。録画の切り抜き(clips)は使えない
     "layout": "wide",  # 録画は全幅、スライドは従来の枠付き
+    # カードを減らして録画を早く見せる(wide / frame)。章カードの代わりに、章の最初の切り抜きへ章名の帯を重ねる(frame は枠に章が出るので帯なし)。
+    # 章ごとのまとめカードも出さず、episode.yaml の summary(全体のまとめ)を 1 枚だけ出す
+    "compact": False,
     "topic_title": "top-left",  # layout: wide で冒頭 3 秒だけ出す話題名の位置: top-left / top-right / none。録画の左上にロゴがあるなら top-right
     "size": "1920x1080",  # layout: full のみ 1080x1920 も選べる
     "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
@@ -442,6 +445,11 @@ class Ep:
         self.full_pos = "500,1440" if self.portrait else "960,1000"
         self.line_width = 16 if self.portrait else 28
         self.wide = self.cfg["layout"] == "wide"
+        self.compact = self.cfg["compact"]
+        if not isinstance(self.compact, bool):
+            die(f"設定 compact は true / false(いまは {self.compact!r})")
+        if self.compact and self.full:
+            die("compact は layout: wide / frame で使う(full で出すカードは full_cards で選ぶ)")
         if self.cfg["topic_title"] not in TOPIC_TITLE_POS:
             die(
                 f"設定 topic_title は {' / '.join(TOPIC_TITLE_POS)}(いまは {self.cfg['topic_title']!r})"
@@ -467,7 +475,11 @@ class Ep:
             ).replace("PlayResY: 1080", "PlayResY: 1920")
 
     def card_on(self, kind):
-        """そのカード(opening / chapter / recap / ending / outro)を出すか。layout: frame ならすべて出す"""
+        """そのカード(opening / chapter / recap / summary / ending / outro)を出すか。summary は compact のときだけ、chapter と recap は compact でないときだけ"""
+        if kind == "summary":
+            return self.compact
+        if self.compact and kind in ("chapter", "recap"):
+            return False
         return not self.full or kind in self.full_cards
 
     def need_digest(self):
@@ -575,6 +587,20 @@ class Ep:
         ep.setdefault("series", "")
         ep.setdefault("date", "")
         ep["credit"] = self.cfg["credit"]
+        if s := ep.get("summary"):
+            # 全体のまとめは、まとめカード(recap)を章の代わりにこれで描く。n: 0 は「章ではない」の印
+            title = s.get("title") or "まとめ"
+            ep["summary"] = {
+                "who": "",
+                "face": [],
+                "color": "blue",
+                **s,
+                "n": 0,
+                "title": ep["series"],
+                "recap_title": title,
+            }
+            if ep["summary"]["color"] not in CHAPTER_COLORS:
+                die(f"episode.yaml: summary の color は {'/'.join(CHAPTER_COLORS)} のどれか")
         if self.portrait:
             ep["accent"] = self.style.get("accent", "#215496")
         # 録画がない話題のスライド(lib/slide.html)が使う、スタイルの字幕フォントと背景色

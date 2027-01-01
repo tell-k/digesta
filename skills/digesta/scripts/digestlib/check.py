@@ -9,7 +9,7 @@ import yaml
 
 from .browser import browser
 from .common import CHAPTER_COLORS, VIDEO_EXT, die, dur_of, grab_frame, icon_source, report, ts
-from .edit import check_effects, overlays, timeline
+from .edit import BAND_AT, BAND_SEC, check_effects, overlays, timeline
 from .narration import apply_yomi, voice_ready, voice_sec
 from .slides import (
     DIAGRAM_KINDS,
@@ -686,18 +686,32 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
             warns.append(
                 f"episode.yaml: {i}章の title が長い({len(str(ch.get('title')))}字)。短い呼び名を title に、正式名を sub に"
             )
-        for r in ch.get("recap") or []:
+    summary = e.get("summary")
+    if ep.compact and not summary:
+        warns.append(
+            "episode.yaml: compact では章ごとのまとめが出ない。全体のまとめを summary に書く"
+        )
+    if ep.compact and summary:
+        cards_html = (ep.style_dir / "cards.html").read_text(encoding="utf-8")
+        if "EP.summary" not in cards_html:
+            errs.append(
+                f"スタイル {ep.cfg['style']} の cards.html が全体のまとめに対応していない(references/styles.md の cards.html)"
+            )
+    for where, c in [(f"{i}章", ch) for i, ch in enumerate(chapters, 1)] + [
+        ("全体", summary or {})
+    ]:
+        for r in c.get("recap") or []:
             t = re.sub(r"<[^>]+>", "", str(r.get("text", "")))
             if len(t) > 24:
                 warns.append(
-                    f"episode.yaml: {i}章のまとめ「{t[:12]}…」が長い({len(t)}字。目安 22 字)"
+                    f"episode.yaml: {where}のまとめ「{t[:12]}…」が長い({len(t)}字。目安 22 字)"
                 )
             if " #" in str(r.get("text", "")) or " #" in str(r.get("sub", "")):
                 warns.append(
-                    f"episode.yaml: {i}章のまとめに「 #」がある。引用符で囲んでいないと、そこから後ろが消える"
+                    f"episode.yaml: {where}のまとめに「 #」がある。引用符で囲んでいないと、そこから後ろが消える"
                 )
-        if len(ch.get("recap") or []) > 3:
-            warns.append(f"episode.yaml: {i}章のまとめが {len(ch['recap'])} 項目(3 項目まで)")
+        if len(c.get("recap") or []) > 3:
+            warns.append(f"episode.yaml: {where}のまとめが {len(c['recap'])} 項目(3 項目まで)")
     roles = ((e.get("outro") or {}).get("board") or {}).get("roles") or []
     if len(roles) > 2:
         names = "、".join(str(r.get("name", "")) for r in roles[2:])
@@ -710,17 +724,23 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
             errs.append(f"cuts.yaml: chapter {n} は episode.yaml にない(章は {len(chapters)} つ)")
     for i in range(1, len(chapters) + 1):
         if i not in cut_ch:
-            warns.append(f"cuts.yaml: {i}章の切り抜きがない(カードだけの章になる)")
+            warns.append(
+                f"cuts.yaml: {i}章の切り抜きがない({'章が動画に出ない' if ep.compact else 'カードだけの章になる'})"
+            )
     for c in cuts if isinstance(cuts, list) else []:
         n = c.get("chapter")
-        for t in c.get("topics") or []:
+        for k, t in enumerate(c.get("topics") or []):
             try:
                 if council and ("fx" in t or any("fx" in cl for cl in t.get("clips") or [])):
                     errs.append(
                         f"cuts.yaml: {n}章「{t.get('title')}」: council では話題・clip の fx は使用不可"
                     )
                 check_effects(ep, t)
-                for _, _, item in overlays(ep, t, warns):
+                for pos, _, item in overlays(ep, t, warns):
+                    if ep.compact and ep.wide and k == 0 and pos < BAND_AT + BAND_SEC:
+                        warns.append(
+                            f"cuts.yaml: {n}章「{t.get('title')}」の {item['at']}秒の重ね表示が、冒頭 {BAND_AT + BAND_SEC:g} 秒の章の帯と重なるかもしれない。後ろへずらす"
+                        )
                     if council and item["kind"] == "telop" and item["style"] == "quote":
                         at = float(item["at"])
                         clip = next(
@@ -896,6 +916,7 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
             if isinstance(t, dict)
             for s_, _ in (topic_slides(t) if not t.get("clips") else [])
         ]
+    want += ["summary"] if e.get("summary") and ep.card_on("summary") else []
     want += ["ending"] if e.get("ending") and ep.card_on("ending") else []
     want += ["outro"] if e.get("outro") and ep.card_on("outro") else []
     if ep.full:
@@ -968,6 +989,8 @@ def cmd_plan(ep, a):
             talk += d
         if ch.get("recap") and ep.card_on("recap"):
             add(f"recap{n}", *card_len(f"recap{n}", 0.8))
+    if e.get("summary") and ep.card_on("summary"):
+        add("summary", *card_len("summary", 0.8))
     if e.get("ending") and ep.card_on("ending"):
         if ep.image("1920").exists():
             add("ending", *card_len("ending", 1.5))

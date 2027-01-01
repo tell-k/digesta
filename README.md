@@ -241,6 +241,8 @@ Edit the source text and run the same command again (or ask the agent in plain l
   - Edit `digest/cuts.yaml`, run `video`
 - **Card text (title, recap, closing notice)**
   - Edit `digest/episode.yaml`, run `video`
+- **Fewer cards, so the recording starts sooner**
+  - Set `compact: true` in `digesta.md`. Chapter names become a band over the recording, and one recap card at the end replaces the per-chapter ones (write `summary` in `episode.yaml` and `## summary` in `narration.md`)
 - **Voice, BGM on/off or volume, minutes format**
   - Edit the settings in the meeting or project `digesta.md`, run `video` / `minutes`
 - **Style (hand-drawn ↔ business)**
