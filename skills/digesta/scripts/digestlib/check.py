@@ -20,6 +20,7 @@ from .slides import (
     topic_slides,
 )
 from .story import check_story, headings
+from .words import align_best, windows
 
 
 def cmd_frames(ep, a):
@@ -727,6 +728,7 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
             warns.append(
                 f"cuts.yaml: {i}章の切り抜きがない({'章が動画に出ない' if ep.compact else 'カードだけの章になる'})"
             )
+    wins = windows(ep.work) if ep.karaoke else []
     for c in cuts if isinstance(cuts, list) else []:
         n = c.get("chapter")
         for k, t in enumerate(c.get("topics") or []):
@@ -866,6 +868,7 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
                     errs.append(
                         f"cuts.yaml: {n}章「{t.get('title')}」の slide の {'、'.join(bad)} が文字列でない(「: 」を含むなら引用符で囲む)"
                     )
+            plain, spans = [], []  # karaoke で光らせられない字幕と、その clip の区間
             for cl in t.get("clips") or []:
                 try:
                     a0, b0 = float(cl["start"]), float(cl["end"])
@@ -893,6 +896,9 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
                             f"cuts.yaml: {n}章「{t.get('title')}」の字幕「{txt[:14]}…」の時刻が前の字幕より前"
                         )
                     prev = sb
+                    if ep.karaoke and align_best(txt, wins, sa, sb) is None:
+                        plain.append(f"{sa:g}秒「{txt[:14]}…」")
+                        spans.append(f"{math.floor(a0)}-{math.ceil(b0)}")
                     for line in txt.split("\\N"):
                         if len(line) > 30:
                             warns.append(
@@ -900,6 +906,11 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
                             )
                     if txt.count("\\N") > 1:
                         warns.append(f"cuts.yaml: {n}章 字幕「{txt[:14]}…」が 3 行以上")
+            if plain:
+                warns.append(
+                    f"cuts.yaml: {n}章「{t.get('title')}」に karaoke で光らせられない字幕が {len(plain)} 件ある({'、'.join(plain)})。"
+                    f"語の時刻がなければ asr.py windows <会議> {' '.join(dict.fromkeys(spans))} --asr で起こす。話した言葉と違う文(要約など)なら、このままでよい"
+                )
     cards = ep.narration()[0] if narration else {}
     want = (["opening"] if ep.card_on("opening") else []) + [
         x
