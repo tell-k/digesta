@@ -86,6 +86,7 @@ def world(monkeypatch):
         pcm = w.pcm_async if "-af" in cmd else w.pcm
         return SimpleNamespace(stdout=bytes(int(sec * 8000) * 2) if pcm is None else pcm)
 
+    monkeypatch.setattr(video, "ensure_libass", lambda: None)
     monkeypatch.setattr(video, "check_texts", lambda ep: (w.errs, w.warns))
     monkeypatch.setattr(video, "sync_lib", lambda ep: "libkey")
     monkeypatch.setattr(video, "cmd_narration", cmd_narration)

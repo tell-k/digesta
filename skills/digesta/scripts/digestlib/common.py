@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ import yaml
 
 SKILL = Path(__file__).resolve().parent.parent.parent  # scripts/digestlib/ から skill のフォルダへ
 FONT_CACHE = Path.home() / ".cache/digesta/fonts"
+FFMPEG_BIN = Path.home() / ".cache/digesta/bin"  # 同梱の ffmpeg へのリンクの置き場所
 VIDEO_EXT, AUDIO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".webm"), (".m4a", ".mp3", ".wav", ".aac")
 STYLES = SKILL / "assets/styles"
 GENRES = {
@@ -151,6 +153,21 @@ def run(cmd, cwd=None, check=True):
     if check and r.returncode:
         die("コマンド失敗: " + " ".join(str(c) for c in cmd[:6]) + " …\n" + r.stderr[-3000:])
     return r
+
+
+def ensure_libass():
+    """字幕を焼き込むフィルタ(subtitles。libass)のある ffmpeg を、この後の処理が使うようにする。
+    Homebrew の ffmpeg にはないので、その場合は imageio-ffmpeg に同梱のものを PATH の先頭に置く"""
+    exe = shutil.which("ffmpeg")
+    if exe and " subtitles " in run([exe, "-hide_banner", "-filters"]).stdout:
+        return
+    from imageio_ffmpeg import get_ffmpeg_exe
+
+    link = FFMPEG_BIN / "ffmpeg"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.unlink(missing_ok=True)
+    link.symlink_to(get_ffmpeg_exe())
+    os.environ["PATH"] = str(FFMPEG_BIN) + os.pathsep + os.environ.get("PATH", "")
 
 
 def grab_frame(src, t, out, vf=None):

@@ -27,6 +27,7 @@ from .common import (
     caption_cues,
     die,
     dur_of,
+    ensure_libass,
     fresh,
     glossary,
     grab_frame,
@@ -55,6 +56,7 @@ from .slides import (
 
 def cmd_video(ep, a):
     ep.need_digest()
+    ensure_libass()
     report(*check_texts(ep), "video を実行する(digest.py plan で確かめられる)")
     libkey = sync_lib(ep)
     e = ep.episode()

@@ -752,7 +752,7 @@ class TestCmdSheet:
     def test_tiles_frames_at_every_step(self, target, ep, run, monkeypatch, mod, capsys):
         # arrange
         monkeypatch.setattr(mod, "dur_of", lambda video: 25.0)
-        calls = run()
+        calls = run(lambda f: Image.new("RGB", (640, 360)).save(f))
         (ep.work / "sheet").mkdir()
         (ep.work / "sheet/99999.jpg").write_bytes(b"old")
 

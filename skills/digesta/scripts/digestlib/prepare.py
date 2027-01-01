@@ -417,13 +417,20 @@ def cmd_sheet(ep, a):
     for f in tmp.glob("*.jpg"):
         f.unlink()
     times = list(range(a.step // 2, int(d), a.step))
+    from PIL import Image, ImageDraw
+
     for t in times:
-        grab_frame(
-            v,
-            t,
-            tmp / f"{t:05d}.jpg",
-            f"scale=640:-1,drawtext=text='{t // 60}m{t % 60:02d}s ({t}s)':fontcolor=yellow:fontsize=30:box=1:boxcolor=black@0.7:x=8:y=8",
-        )
+        f = tmp / f"{t:05d}.jpg"
+        grab_frame(v, t, f, "scale=640:-1")
+        # 時刻は Pillow で書く。Homebrew の ffmpeg には、文字を描くフィルタ(drawtext)がない
+        with Image.open(f) as im:
+            dr = ImageDraw.Draw(im)
+            label = f"{t // 60}m{t % 60:02d}s ({t}s)"
+            dr.rectangle(
+                dr.textbbox((8, 4), label, font_size=30), fill="black", outline="black", width=4
+            )
+            dr.text((8, 4), label, fill="yellow", font_size=30)
+            im.save(f, quality=95)
     cols = 4
     run(
         [

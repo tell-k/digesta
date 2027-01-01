@@ -81,9 +81,10 @@ Reading the diagram:
   - The only tested OS (Intel and Apple silicon). Linux may work but is untested
   - Narration with `say` is macOS-only
 - **[uv](https://docs.astral.sh/uv/)** (`brew install uv`)
-  - Runs the Python scripts; their dependencies (PyYAML, Playwright, Pillow, faster-whisper) are installed automatically
-- **[ffmpeg](https://ffmpeg.org/) with libass** (`brew install ffmpeg`)
-  - Audio/video processing and burned-in subtitles
+  - Runs the Python scripts; their dependencies (PyYAML, Playwright, Pillow, faster-whisper, imageio-ffmpeg) are installed automatically
+- **[ffmpeg](https://ffmpeg.org/)** (`brew install ffmpeg`)
+  - Audio/video processing
+  - Homebrew's build lacks libass, which burned-in subtitles need. In that case digesta uses the ffmpeg bundled with imageio-ffmpeg, which uv installs automatically, so no extra setup is needed
 - **Gemini API key**
   - Narration (Gemini TTS) and background music (Lyria). Lyria needs a key with billing enabled
   - Without it: set `external_api: deny` (narration with macOS `say`, no BGM), or `narration: voicevox` / `bgm: none`

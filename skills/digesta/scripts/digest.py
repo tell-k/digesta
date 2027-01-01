@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6", "playwright>=1.48", "pillow>=10", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0"]
+# dependencies = ["pyyaml>=6", "playwright>=1.48", "pillow>=10", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0", "imageio-ffmpeg>=0.6"]
 # ///
 """会議の録画と文字起こしから、議事録・グラレコ画像・ダイジェスト動画を作るビルドツール。
 
