@@ -241,6 +241,8 @@ GEMINI_API_KEY=ここにキー
   - `digest/episode.yaml` を直して `video`
 - **カードを減らして、録画を早く見せる**
   - `digesta.md` に `compact: true` を書く。章名は録画に重ねる帯になり、まとめは最後の 1 枚だけになる(`episode.yaml` の `summary` と `narration.md` の `## summary` を書く)
+- **録画の字幕を、話した所まで色を変える**
+  - `digesta.md` に `karaoke: true` を書いて `video`
 - **声、BGM の有無や音量、議事録の形式**
   - 会議かプロジェクトの `digesta.md` の設定を直して `video` / `minutes`
 - **スタイル(手描き風 ↔ ビジネス)**
@@ -280,6 +282,7 @@ GEMINI_API_KEY=ここにキー
 | `clean_audio` | `true` / `false` | `true` | 元音声の整音(低域カット、軽いノイズ除去、軽いコンプレッサー) |
 | `credit` | 文字列 | 空 | 動画の締めカード最下部の表記 |
 | `compact` | `true` / `false` | `false` | カードを減らして録画を早く見せる。章名は録画に重ねる帯、まとめは最後の 1 枚だけになる。式典や催しのように録画が見どころの動画向け |
+| `karaoke` | `true` / `false` | `false` | 録画の切り抜きの字幕を、話した所まで色を変える。光るのは、文字起こしの語の時刻があり、話した言葉とほぼ同じ文の字幕だけ。要約した文は 1 色のまま出る |
 | `output_dir` | パス | `output` | 成果物の出力先 |
 | `file_names` | `en` / `ja` | `en` | 成果物のファイル名。`en` は `_digest.mp4` / `_summary.md` / `_graphic_4k.png` / `_thumbnail.png`、`ja` は `_ダイジェスト.mp4` / `_要約.md` / `_グラレコ_4k.png` / `_サムネイル.png` |
 | `video` | ファイル名 | 自動 | 録画が複数あるときに指定する |

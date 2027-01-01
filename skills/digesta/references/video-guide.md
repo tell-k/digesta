@@ -147,6 +147,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 | `bgm_gain` | `0.166` | BGM の基準音量(声がないときの音量)。声がある間は、ほぼ聞こえないところまで自動で下がる |
 | `bgm_prompt` | 英文 | Lyria への曲の指示。空ならスタイルの既定(doodle はゆったりしたウクレレ、business は静かなピアノ) |
 | `compact` | `true` / `false` | カードを減らして録画を早く見せる(下の「カード少なめ」)。既定は false |
+| `karaoke` | `true` / `false` | 録画の切り抜きの字幕を、話した所まで色を変える(下の「話した所まで光る字幕」)。既定は false |
 | `clean_audio` | `true` / `false` | 元音声の整音 |
 | `credit` | 文字列 | 締めカード最下部(下から 8px、1 行)の表記。あるときは締めカードの字幕を 25px 上げて重ならないようにする。設定・ルール・ユーザー指示がある場合だけ記載。VOICEVOX と council では必須(rules.md) |
 
@@ -166,6 +167,16 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 - `narration.md` の `## ch1` `## recap1` などは消し、`## summary` を書く。残すと、読まれない原稿の声まで合成する。
 - 帯の間は、`telop` や `lower_third` を出さない(`plan` が注意を出す)。
 - `layout: full` では使えない(`full_cards` で選ぶ)。
+
+### 話した所まで光る字幕(`karaoke: true`)
+
+録画の切り抜きの字幕を、話した所まで色を変える。本人の声を追いながら見せたいとき(式典の挨拶、スピーチなど)に使う。ナレーションの字幕と、`.srt` / `.vtt` は変わらない。
+
+- 光るのは、語の時刻があり、文の文字の 8 割以上が聞き取った語と一致する字幕だけ。言いよどみや誤変換を直した程度の文は光り、要約した文は今までどおり 1 色で出る。`{` `}` を含む文(ASS の指定)も光らない。
+- 語の時刻は、`asr.py windows <会議> <区間> --asr` で起こした区間にだけある(`work/win/`)。Teams などの発話を取り込んだ区間にはないので、切り抜きに使う区間を `--asr` で起こし直す。
+- 光らせられない字幕は、`plan` が話題ごとにまとめて注意に出す。起こし直す区間も一緒に出る。
+- 字幕が最後の語より先に消えるとき(字幕の終わりが早い、`join` の重なりで切れるなど)は、終わりの方を少し早めて、消えるまでに色が変わり切るようにする。早まるのは、先に消える秒数までである。
+- 色はスタイルの `accent` から決まる。話した後の色は、読める明るさに寄せた accent。話す前の色は、`wide` では白、`frame` では今までの文字色。`mono` の accent は黒に近く、`frame` では色の変化がほとんど見えない。
 
 ## 7. ビルドと検証
 
@@ -227,6 +238,7 @@ uv run "$SK/scripts/asr.py" check-video <会議>       # クリップの切れ�
 | 枠とカードをなくして全画面にしたい(紹介動画など) | `digesta.md` の `layout: full`(`references/slides.md`「枠なしの全画面」)→ html スライドを 1920x1080 で書き直す → `plan` → `video` |
 | 図解の「警告: … の図解」が出た | `cuts.yaml` の図解の文を短くするか要素を減らす → `video`(その 1 枚だけ撮り直す)→ `frames` で見る |
 | カードを減らして本人を早く出したい | `digesta.md` の `compact: true` → `episode.yaml` に `summary`、`narration.md` に `## summary` を書き、`## ch1` `## recap1` などを消す → `plan` → `video` |
+| 字幕を話した所まで光らせたい | `digesta.md` の `karaoke: true` → `plan` → 光らせられない字幕の区間を `asr.py windows <会議> <区間> --asr` で起こす → `video` |
 | 話題名がロゴに重なる | `digesta.md` の `topic_title: top-right`(または `none`)→ `video` |
 | スライドを足したい / 図解にしたい | `cuts.yaml` の話題に `slide` / `slides`(`references/slides.md`)→ `plan` → `video` |
 | テロップや名前を出したい | `cuts.yaml` の話題に `telop` / `lower_third`(`references/effects.md`)→ `video` |

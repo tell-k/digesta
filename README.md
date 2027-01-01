@@ -243,6 +243,8 @@ Edit the source text and run the same command again (or ask the agent in plain l
   - Edit `digest/episode.yaml`, run `video`
 - **Fewer cards, so the recording starts sooner**
   - Set `compact: true` in `digesta.md`. Chapter names become a band over the recording, and one recap card at the end replaces the per-chapter ones (write `summary` in `episode.yaml` and `## summary` in `narration.md`)
+- **Recording captions that change color as the words are spoken**
+  - Set `karaoke: true` in `digesta.md`, run `video`
 - **Voice, BGM on/off or volume, minutes format**
   - Edit the settings in the meeting or project `digesta.md`, run `video` / `minutes`
 - **Style (hand-drawn ↔ business)**
@@ -282,6 +284,7 @@ Each file starts with a settings block between `---` lines. Meeting settings ove
 | `clean_audio` | `true` / `false` | `true` | Light cleanup of the source audio (low-cut, mild denoise, mild compression) |
 | `credit` | String | empty | Credit line at the bottom of the closing card |
 | `compact` | `true` / `false` | `false` | Fewer cards, so the recording starts sooner: chapter names become a band over the recording, and there is a single recap card at the end. Suits ceremonies and events where the recording is the main attraction |
+| `karaoke` | `true` / `false` | `false` | Captions over the recording change color up to the word being spoken. Only captions that have word timings from the transcription and nearly match what was said are colored this way; paraphrased ones keep a single color |
 | `output_dir` | Path | `output` | Where deliverables go |
 | `file_names` | `en` / `ja` | `en` | Deliverable file names. `en`: `_digest.mp4` / `_summary.md` / `_graphic_4k.png` / `_thumbnail.png`; `ja`: `_ダイジェスト.mp4` / `_要約.md` / `_グラレコ_4k.png` / `_サムネイル.png` |
 | `video` | File name | auto | Which recording to use when there are several |

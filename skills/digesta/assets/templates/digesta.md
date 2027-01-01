@@ -13,6 +13,7 @@ clean_audio: true        # 元音声の整音(低域カット・軽いノイズ�
 credit: ""               # 動画の締めカード最下部の表記。voicevox を使うときは必須(例: ナレーション VOICEVOX:四国めたん)
 # layout: wide            # wide は録画を全幅表示、frame は右目次付き、full はスライド専用
 # compact: true           # カードを減らして録画を早く見せる(章名は録画に重ねる帯、まとめは全体で 1 枚)。既定は false
+# karaoke: true           # 録画の切り抜きの字幕を、話した所まで色を変える(語の時刻は asr.py windows --asr で起こす)。既定は false
 # topic_title: top-left   # wide で冒頭 3 秒だけ出す話題名の位置: top-left / top-right / none。録画の左上にロゴがあるなら top-right
 # size: 1080x1920         # 縦型は layout: full 専用。既定は 1920x1080
 # style: doodle           # 見た目: doodle / business / mono / pop。styles_path のフォルダにあるスタイル名も使える
