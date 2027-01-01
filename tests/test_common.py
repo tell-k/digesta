@@ -1,4 +1,7 @@
+import shutil
 import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -68,6 +71,44 @@ class TestDie:
 
         # assert
         assert str(e.value) == "エラー: だめ"
+
+
+class TestEnsureLibass:
+    @pytest.fixture
+    def target(self):
+        from digestlib.common import ensure_libass
+
+        return ensure_libass
+
+    @pytest.mark.parametrize(
+        ("filters", "expected"),
+        [
+            (" .. subtitles  V->V\n", "plain"),  # そのまま使う
+            (" .. scale  V->V\n", "bundled"),
+            (None, "bundled"),  # ffmpeg が入っていない
+        ],
+    )
+    def test_uses_ffmpeg_with_libass(self, target, tmp_path, monkeypatch, filters, expected):
+        # arrange
+        from digestlib import common
+
+        for name in ("plain", "bundled"):
+            (tmp_path / name).mkdir()
+            if name == "bundled" or filters is not None:
+                (tmp_path / name / "ffmpeg").touch(0o755)
+        monkeypatch.setenv("PATH", str(tmp_path / "plain"))
+        monkeypatch.setattr(common, "run", lambda cmd: SimpleNamespace(stdout=filters))
+        monkeypatch.setattr(common, "FFMPEG_BIN", tmp_path / "bin")
+        bundled = SimpleNamespace(get_ffmpeg_exe=lambda: str(tmp_path / "bundled/ffmpeg"))
+        monkeypatch.setitem(sys.modules, "imageio_ffmpeg", bundled)
+
+        # act
+        target()
+
+        # assert
+        actual = shutil.which("ffmpeg")
+        assert actual is not None
+        assert Path(actual).resolve().parent.name == expected
 
 
 class TestRun:

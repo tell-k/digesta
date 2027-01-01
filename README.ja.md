@@ -79,9 +79,10 @@
   - 動作確認した唯一の OS(Intel、Apple シリコン)。Linux は未確認
   - `say` によるナレーションは macOS のみ
 - **[uv](https://docs.astral.sh/uv/)**(`brew install uv`)
-  - Python スクリプトの実行。依存(PyYAML、Playwright、Pillow、faster-whisper)は自動で入る
-- **[ffmpeg](https://ffmpeg.org/)(libass 付き)**(`brew install ffmpeg`)
-  - 動画と音声の処理、字幕の焼き込み
+  - Python スクリプトの実行。依存(PyYAML、Playwright、Pillow、faster-whisper、imageio-ffmpeg)は自動で入る
+- **[ffmpeg](https://ffmpeg.org/)**(`brew install ffmpeg`)
+  - 動画と音声の処理
+  - Homebrew 版には字幕の焼き込みに使う libass がない。その場合は、uv が自動で入れる imageio-ffmpeg に同梱の ffmpeg を使うので、追加の準備は要らない
 - **Gemini API キー**
   - ナレーション(Gemini TTS)と BGM(Lyria)。Lyria は課金が有効なキーが必要
   - ないとき: `external_api: deny`(ナレーションは macOS の `say`、BGM なし)にするか、`narration: voicevox` / `bgm: none` にする
