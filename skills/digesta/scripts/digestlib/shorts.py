@@ -3,7 +3,6 @@
 import json
 import re
 import shutil
-import subprocess
 from itertools import pairwise
 
 import budoux
@@ -16,8 +15,10 @@ from .common import (
     SKILL,
     TOYUV,
     ass_ts,
+    crop_fits,
     die,
     ensure_libass,
+    frame_size,
     fresh,
     mark,
     portrait_head,
@@ -59,14 +60,6 @@ def load_shorts(ep):
     return yaml.safe_load(f.read_text(encoding="utf-8")) or []
 
 
-def frame_size(video):
-    """録画の (幅, 高さ)"""
-    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries"]
-    out = subprocess.check_output([*cmd, "stream=width,height", "-of", "csv=p=0", str(video)])
-    w, h = out.decode().split()[0].strip(",").split(",")[:2]
-    return int(w), int(h)
-
-
 def frame_width(height):
     """view: face で録画から切り取る枠の幅。見出しの下の画面と同じ縦横比にする"""
     return round(height * WIDTH / (HEIGHT - HEAD) / 2) * 2
@@ -84,9 +77,7 @@ def check_view(x, size):
     if view != "stack":
         return [f"view は stack / face のどちらか(いまは {view!r})"]
     for side in ("top", "bottom"):
-        m = re.fullmatch(r"(\d+):(\d+):(\d+):(\d+)", str(x.get(side, "")))
-        w, h, left, upper = map(int, m.groups()) if m else (0, 0, 0, 0)
-        if not w or not h or left + w > size[0] or upper + h > size[1]:
+        if not crop_fits(x.get(side), size):
             errs.append(
                 f"{side} は録画({size[0]}x{size[1]})の中の 幅:高さ:左:上 で書く(いまは {x.get(side)!r})"
             )

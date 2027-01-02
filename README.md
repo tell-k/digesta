@@ -247,6 +247,8 @@ Edit the source text and run the same command again (or ask the agent in plain l
   - Set `compact: true` in `digesta.md`. Chapter names become a band over the recording, and one recap card at the end replaces the per-chapter ones (write `summary` in `episode.yaml` and `## summary` in `narration.md`)
 - **Recording captions that change color as the words are spoken**
   - Set `karaoke: true` in `digesta.md`, run `video`
+- **Zoom in on whoever is speaking in an interview or online meeting**
+  - Write each person's area under `speakers` in the meeting's `digesta.md`, and the switch times under `follow` of a clip in `digest/cuts.yaml`, run `video`
 - **Voice, BGM on/off or volume, minutes format**
   - Edit the settings in the meeting or project `digesta.md`, run `video` / `minutes`
 - **Style (hand-drawn ↔ business)**
@@ -287,6 +289,7 @@ Each file starts with a settings block between `---` lines. Meeting settings ove
 | `credit` | String | empty | Credit line at the bottom of the closing card |
 | `compact` | `true` / `false` | `false` | Fewer cards, so the recording starts sooner: chapter names become a band over the recording, and there is a single recap card at the end. Suits ceremonies and events where the recording is the main attraction |
 | `karaoke` | `true` / `false` | `false` | Captions over the recording change color up to the word being spoken. Only captions that have word timings from the transcription and nearly match what was said are colored this way; paraphrased ones keep a single color |
+| `speakers` | `name: width:height:left:top` pairs | empty | Where each person appears, for zooming in on whoever is speaking (`follow` in `cuts.yaml`). In pixels of the recording |
 | `output_dir` | Path | `output` | Where deliverables go |
 | `file_names` | `en` / `ja` | `en` | Deliverable file names. `en`: `_digest.mp4` / `_summary.md` / `_graphic_4k.png` / `_thumbnail.png`; `ja`: `_ダイジェスト.mp4` / `_要約.md` / `_グラレコ_4k.png` / `_サムネイル.png` |
 | `video` | File name | auto | Which recording to use when there are several |
@@ -349,7 +352,7 @@ digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
     │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
-    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / shorts)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / turns / shorts)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
     │   ├── faces.py             Face and scene-cut detection (for vertical shorts)
     │   └── usage.py             Token usage report for a session (Claude Code only)

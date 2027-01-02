@@ -42,6 +42,12 @@ PLAN_FULL = """\
 ナレーション: 1 倍速、原稿 1 字(1 分で約 372 字)
 注意 1 件(上に表示)。誤りはなし。video を実行できる
 """
+PLAN_FOLLOW = [
+    "   0:05.89  t10         30.0s",
+    "   0:05.89    録画 100 秒から all",
+    "   0:10.39    録画 104.5 秒から 山田",
+    "   0:25.89    録画 200 秒から 山田",
+]
 PLAN_CLIPS = """\
    0:00.00  opening      3.1s*
    0:03.11  ch1          2.8s*
@@ -202,6 +208,20 @@ class TestCmdFrames:
 
         # assert
         assert ffmpeg == ["1.50"]
+
+    def test_takes_frame_right_after_each_switch(self, target, meeting, ffmpeg):
+        # arrange
+        clip = {"start": 10, "end": 20, "follow": [[10, "山田"], [12, "佐藤"], [14.9, "all"]]}
+        ep = meeting(cuts=[{"chapter": 1, "topics": [{"title": "対談", "clips": [clip]}]}])
+        ep.need_digest()
+        (ep.work / "seg").mkdir()
+        (ep.work / "seg/list.txt").write_text("file 't10.mkv'\n", encoding="utf-8")
+
+        # act
+        target(ep, SimpleNamespace(all=False))
+
+        # assert
+        assert ffmpeg == ["1.50", "2.10"]
 
 
 class TestIconRefs:
@@ -690,6 +710,66 @@ class TestCheckTexts:
         )
         assert expected == actual
 
+    @pytest.fixture
+    def recording(self, monkeypatch):
+        """録画の大きさを 1280x720 とし、調べた回数を控える"""
+        from digestlib import check
+
+        sizes = []
+        monkeypatch.setattr(check, "frame_size", lambda f: sizes.append(f.name) or (1280, 720))
+        return sizes
+
+    def test_reports_problems_of_follow(self, target, meeting, recording):
+        # arrange
+        clips = [
+            {"start": 0, "end": 9, "follow": [[0, "山田"], [4, "鈴木"]]},
+            {"start": 10, "end": 12, "follow": [[10, "山田"], [11, "all"]]},
+        ]
+        ep = meeting(
+            EPISODE,
+            [{"chapter": 1, "topics": [{"title": "対談", "clips": clips}]}],
+            settings={"speakers": {"山田": "640:360:641:0"}},
+        )
+        (ep.root / "rec.mp4").write_bytes(b"mp4")
+
+        # act
+        actual = target(ep, narration=False)
+
+        # assert
+        expected = (
+            [
+                "digesta.md: speakers の 山田 は録画(1280x720)の中の 幅:高さ:左:上 で書く(いまは '640:360:641:0')",
+                "cuts.yaml: 1章「対談」の follow の 鈴木 が digesta.md の speakers にない",
+            ],
+            [
+                "cuts.yaml: 1章「対談」の clip 10.0-12.0 で画面が 1 回切り替わる(目安は 10 秒に 3 回まで)。落ち着かなければ減らす"
+            ],
+        )
+        assert actual == expected
+
+    @pytest.mark.parametrize(
+        ("settings", "video", "expected"),
+        [
+            pytest.param({"speakers": {"山田": "640:360:0:0"}}, True, ["rec.mp4"], id="両方ある"),
+            pytest.param({"speakers": {"山田": "640:360:0:0"}}, False, [], id="録画がない"),
+            pytest.param({"speakers": None}, True, [], id="speakers が空"),
+            pytest.param(None, True, [], id="speakers を書いていない"),
+        ],
+    )
+    def test_probes_recording_only_for_speakers(
+        self, target, meeting, recording, settings, video, expected
+    ):
+        # arrange
+        ep = meeting(EPISODE, CUTS, NARRATION, settings)
+        if video:
+            (ep.root / "rec.mp4").write_bytes(b"mp4")
+
+        # act
+        errs, _ = target(ep)
+
+        # assert
+        assert (errs, recording) == ([], expected)
+
     def test_rejects_clips_in_full_layout(self, target, meeting):
         # arrange
         topics = [{"title": "録画", "clips": [{"start": 0, "end": 5}]}, *CUTS[0]["topics"]]
@@ -829,3 +909,24 @@ class TestCmdPlan:
 
         # assert
         assert capsys.readouterr().out == PLAN_CLIPS
+
+    def test_lists_switches_under_topic(self, target, meeting, monkeypatch, capsys):
+        # arrange
+        monkeypatch.setattr("digestlib.check.frame_size", lambda f: (1280, 720))
+        clips = [
+            {"start": 100, "end": 120, "follow": [[104.5, "山田"]]},
+            {"start": 200, "end": 210, "follow": [[200, "山田"]]},
+        ]
+        ep = meeting(
+            EPISODE,
+            [{"chapter": 1, "topics": [{"title": "対談", "clips": clips}]}],
+            "## opening\nこんにちは\n## ch1\n章です\n",
+            {"speakers": {"山田": "640:360:0:0"}},
+        )
+        (ep.root / "rec.mp4").write_bytes(b"mp4")
+
+        # act
+        target(ep, SimpleNamespace(minutes=None))
+
+        # assert
+        assert capsys.readouterr().out.splitlines()[2:6] == PLAN_FOLLOW

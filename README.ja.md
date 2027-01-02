@@ -245,6 +245,8 @@ GEMINI_API_KEY=ここにキー
   - `digesta.md` に `compact: true` を書く。章名は録画に重ねる帯になり、まとめは最後の 1 枚だけになる(`episode.yaml` の `summary` と `narration.md` の `## summary` を書く)
 - **録画の字幕を、話した所まで色を変える**
   - `digesta.md` に `karaoke: true` を書いて `video`
+- **対談やオンライン会議で、話している人に画面を寄せる**
+  - 会議の `digesta.md` の `speakers` にそれぞれが映る領域を、`digest/cuts.yaml` の clip の `follow` に切り替える時刻と人を書いて `video`
 - **声、BGM の有無や音量、議事録の形式**
   - 会議かプロジェクトの `digesta.md` の設定を直して `video` / `minutes`
 - **スタイル(手描き風 ↔ ビジネス)**
@@ -285,6 +287,7 @@ GEMINI_API_KEY=ここにキー
 | `credit` | 文字列 | 空 | 動画の締めカード最下部の表記 |
 | `compact` | `true` / `false` | `false` | カードを減らして録画を早く見せる。章名は録画に重ねる帯、まとめは最後の 1 枚だけになる。式典や催しのように録画が見どころの動画向け |
 | `karaoke` | `true` / `false` | `false` | 録画の切り抜きの字幕を、話した所まで色を変える。光るのは、文字起こしの語の時刻があり、話した言葉とほぼ同じ文の字幕だけ。要約した文は 1 色のまま出る |
+| `speakers` | `名前: 幅:高さ:左:上` の組 | 空 | 話している人に画面を寄せるとき(`cuts.yaml` の `follow`)に、それぞれが映る領域。録画のピクセルで書く |
 | `output_dir` | パス | `output` | 成果物の出力先 |
 | `file_names` | `en` / `ja` | `en` | 成果物のファイル名。`en` は `_digest.mp4` / `_summary.md` / `_graphic_4k.png` / `_thumbnail.png`、`ja` は `_ダイジェスト.mp4` / `_要約.md` / `_グラレコ_4k.png` / `_サムネイル.png` |
 | `video` | ファイル名 | 自動 | 録画が複数あるときに指定する |
@@ -347,7 +350,7 @@ digesta/
     ├── SKILL.md                 エージェントが読む手順
     ├── scripts/
     │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
-    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / shorts)
+    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / turns / shorts)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
     │   ├── faces.py             顔の位置と場面の切り替わりの検出(縦型のショート動画用)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)

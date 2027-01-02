@@ -190,6 +190,50 @@ class TestDurOf:
         assert (actual, calls[0][0], calls[0][-1]) == (12.5, "ffprobe", str(tmp_path / "a.wav"))
 
 
+class TestFrameSize:
+    @pytest.fixture
+    def target(self):
+        from digestlib.common import frame_size
+
+        return frame_size
+
+    def test_reads_first_video_stream(self, target, monkeypatch):
+        # arrange
+        monkeypatch.setattr("subprocess.check_output", lambda cmd: b"1280,720,\n")
+
+        # act
+        actual = target("rec.mp4")
+
+        # assert
+        assert actual == (1280, 720)
+
+
+class TestCropFits:
+    @pytest.fixture
+    def target(self):
+        from digestlib.common import crop_fits
+
+        return crop_fits
+
+    @pytest.mark.parametrize(
+        ("crop", "expected"),
+        [
+            pytest.param("640:360:640:360", True, id="右下の端まで"),
+            pytest.param("641:360:640:360", False, id="右にはみ出す"),
+            pytest.param("640:361:640:360", False, id="下にはみ出す"),
+            pytest.param("0:360:0:0", False, id="幅が 0"),
+            pytest.param("640:360", False, id="値が足りない"),
+            pytest.param(None, False, id="書いていない"),
+        ],
+    )
+    def test_tells_whether_area_is_in_recording(self, target, crop, expected):
+        # act
+        actual = target(crop, (1280, 720))
+
+        # assert
+        assert actual is expected
+
+
 class TestTs:
     @pytest.fixture
     def target(self):

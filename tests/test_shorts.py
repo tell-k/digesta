@@ -76,24 +76,6 @@ class TestLoadShorts:
         assert "digest/shorts.yaml がない" in str(e.value)
 
 
-class TestFrameSize:
-    @pytest.fixture
-    def target(self):
-        from digestlib.shorts import frame_size
-
-        return frame_size
-
-    def test_reads_first_video_stream(self, target, monkeypatch):
-        # arrange
-        monkeypatch.setattr("subprocess.check_output", lambda cmd: b"1280,720,\n")
-
-        # act
-        actual = target("rec.mp4")
-
-        # assert
-        assert actual == (1280, 720)
-
-
 class TestCheckShorts:
     @pytest.fixture
     def target(self):
