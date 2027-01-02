@@ -11,6 +11,12 @@ import yaml
 
 KEY1 = "fake-key-000000000000000001"
 KEY2 = "fake-key-000000000000000002"
+LOCAL = """
+def narrator(cfg, voice=None):
+    if (voice or cfg["voice"]) != "Leda":
+        return None
+    return "mine", lambda text, dst: dst.write_text(text, encoding="utf-8")
+"""
 
 
 @pytest.fixture(autouse=True)
@@ -562,6 +568,17 @@ class TestTts:
             + ["こんにちは"]
         ]
 
+    def test_lets_local_file_write_audio(self, target, make_ep, tmp_path, no_local):
+        # arrange
+        no_local.write_text(LOCAL, encoding="utf-8")
+        ep, dst = make_ep(external_api="ask"), tmp_path / "a.wav"
+
+        # act
+        target(ep, "こんにちは", dst)
+
+        # assert
+        assert dst.read_text(encoding="utf-8") == "こんにちは"
+
     def test_dies_on_unknown_engine(self, target, make_ep, tmp_path):
         # arrange
         ep = make_ep(narration="robot")
@@ -592,6 +609,18 @@ class TestNarrKey:
 
         # assert
         assert len(actual) == 3
+
+    def test_changes_when_local_file_reads(self, target, make_ep, no_local):
+        # arrange
+        ep = make_ep()
+        before = target(ep, "こんにちは")
+        no_local.write_text(LOCAL, encoding="utf-8")
+
+        # act
+        actual = target(ep, "こんにちは")
+
+        # assert
+        assert actual != before
 
 
 class TestVoiceFiles:
@@ -934,6 +963,23 @@ class TestCmdNarration:
         assert capsys.readouterr().out.splitlines() == [
             "速さ: opening   1.50s",
             "ナレーション 1 本(say、1.5 倍速)。今回合成: なし。速さだけ変更: 1 本",
+        ]
+
+    def test_reports_name_of_local_file_that_reads(
+        self, target, make_ep, script, voices, capsys, no_local
+    ):
+        # arrange
+        no_local.write_text(LOCAL, encoding="utf-8")
+        ep = make_ep()
+        script(ep, "opening")
+        voices()
+
+        # act
+        target(ep, SimpleNamespace(force=False))
+
+        # assert
+        assert capsys.readouterr().out.splitlines() == [
+            "ナレーション 1 本(gemini / Leda を mine で、1 倍速)。今回合成: なし"
         ]
 
 

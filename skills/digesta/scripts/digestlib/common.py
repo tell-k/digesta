@@ -1,6 +1,8 @@
 """設定・会議(Ep)・共通の小道具"""
 
+import functools
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -14,6 +16,8 @@ import yaml
 
 SKILL = Path(__file__).resolve().parent.parent.parent  # scripts/digestlib/ から skill のフォルダへ
 FONT_CACHE = Path.home() / ".cache/digesta/fonts"
+# 手元だけの拡張。このファイルがあれば読み込む(local_narrator を参照)
+LOCAL = Path.home() / ".config/digesta/local.py"
 FFMPEG_BIN = Path.home() / ".cache/digesta/bin"  # 同梱の ffmpeg へのリンクの置き場所
 VIDEO_EXT, AUDIO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".webm"), (".m4a", ".mp3", ".wav", ".aac")
 STYLES = SKILL / "assets/styles"
@@ -134,6 +138,24 @@ CHAPTER_COLORS = ("coral", "magenta", "orange", "teal", "blue", "purple", "green
 
 def die(msg) -> NoReturn:
     sys.exit("エラー: " + msg)
+
+
+@functools.cache
+def _local(path):
+    spec = importlib.util.spec_from_file_location("digesta_local", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def local_narrator(cfg, voice=None):
+    """手元の拡張(~/.config/digesta/local.py)がこの設定のナレーションを引き受けるなら (名前, 読む関数) を、
+    引き受けないなら None を返す。拡張には narrator(cfg, voice) を書き、同じ形で返す。
+    読む関数は (text, dst) を受けて dst に WAV を書く。名前は、声を作り直すかの判定と表示に使う"""
+    if not LOCAL.is_file():
+        return None
+    narrator = getattr(_local(LOCAL), "narrator", None)
+    return narrator(cfg, voice) if narrator else None
 
 
 def report(errs, warns, then):
@@ -394,7 +416,7 @@ class Ep:
         if (
             self.cfg["external_api"] == "deny"
         ):  # 外部送信しない設定なら、ローカルで済む方法に切り替える
-            if self.cfg["narration"] == "gemini":
+            if self.cfg["narration"] == "gemini" and not local_narrator(self.cfg):
                 self.cfg["narration"] = "say"
             if self.cfg["bgm"] == "lyria":
                 self.cfg["bgm"] = "none"
