@@ -61,15 +61,13 @@ def ep(tmp_path):
 @pytest.fixture
 def scan(monkeypatch):
     """faces.py の代わり。found を書き出し、渡された区間を控える"""
-    from digestlib import shorts
-
     state = SimpleNamespace(found={"cuts": [], "faces": faces_at(600, 600)}, spans=[])
 
     def run(cmd):
         state.spans.append(cmd[4:7])
         Path(cmd[-1]).write_text(json.dumps(state.found), encoding="utf-8")
 
-    monkeypatch.setattr(shorts, "run", run)
+    monkeypatch.setattr("digestlib.avoid.run", run)
     return state
 
 
@@ -873,7 +871,7 @@ class TestCmdShort:
             yaml.safe_dump([FACE], allow_unicode=True), encoding="utf-8"
         )
         monkeypatch.setattr(
-            "digestlib.shorts.run",
+            "digestlib.avoid.run",
             lambda cmd: Path(cmd[-1]).write_text('{"cuts": [], "faces": []}', encoding="utf-8"),
         )
 

@@ -7,6 +7,7 @@ import urllib.parse
 from functools import cache
 from pathlib import Path
 
+from .avoid import ABOVE_SUBS, BOTTOM, find_faces, ink, nudge, on_screen
 from .browser import capture_html, html_files
 from .common import (
     CLEAN,
@@ -19,6 +20,7 @@ from .common import (
     ass_ts,
     die,
     dur_of,
+    frame_size,
     fresh,
     mark,
     run,
@@ -539,6 +541,51 @@ def render_overlay(ep, browser, item, force):
     return fd
 
 
+def faces_during(ep, topic, crop_ch, pos, d, force):
+    """話題の pos 秒から d 秒の間に映る顔の、画面での範囲。(コマごとに最も大きい顔, それ以外の顔)"""
+    size, leads, rest = frame_size(ep.video), [], []
+    for clip, start, off, length, speed in timeline(topic):
+        lo, hi = max(pos, off), min(pos + d, off + length)
+        if hi - lo < 1 / ep.fps:
+            continue
+        found = find_faces(ep, start + (lo - off) * speed, start + (hi - off) * speed, force)
+        turns = clip_turns(ep, clip)
+        for at, faces in found["faces"]:
+            who = next((w for a, b, w in turns if a <= at < b), ALL)
+            crop = clip.get("crop") or crop_ch or "full" if who == ALL else ep.cfg["speakers"][who]
+            seen = [box for f in faces if (box := on_screen(f, crop, size, ep.clip_size))]
+            leads += seen[:1]
+            rest += seen[1:]
+    return leads, rest
+
+
+def keep_off_faces(ep, topic, crop_ch, layers, force):
+    """重ね表示 [(位置, 長さ, 描くもの, コマのフォルダ), ...] を、顔を隠さないようにずらす量(ピクセル)。ずらさないものは ()"""
+    inks = [
+        ink(fd, ep.fps) if item["kind"] in ("telop", "lower") else None for _, _, item, fd in layers
+    ]
+    shifts = []
+    for i, (pos, d, item, _) in enumerate(layers):
+        box = inks[i]
+        if not box or not item.get("avoid", True):
+            shifts.append(())
+            continue
+        others = [
+            o
+            for k, ((p, length, *_), o) in enumerate(zip(layers, inks, strict=True))
+            if k != i and o and p < pos + d and pos < p + length
+        ]
+        leads, rest = faces_during(ep, topic, crop_ch, pos, d, force)
+        (dx, dy), left = nudge(box, leads, [*rest, *others], ABOVE_SUBS if ep.wide else BOTTOM)
+        if left:
+            print(
+                f"注意: 「{item.get('text') or item.get('name') or item['style']}」が顔に重なる。短くするか、出す時刻か style を変える"
+            )
+        shift = round(dx * ep.clip_size[0]), round(dy * ep.clip_size[1])
+        shifts.append(shift if any(shift) else ())
+    return shifts
+
+
 def karaoke_colors(ep):
     """karaoke の字幕の (話した後の色, 話す前の色)。録画の上では、スタイルの accent は暗くて沈むので黄を使う"""
     if ep.wide:
@@ -581,15 +628,19 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     )
     key = sha("topic", clips, crop_ch, clean, head, ep.paper, ep.fps, frame_key, v.stat().st_size)
     layers = [
-        (pos, d, render_overlay(ep, browser, item, force))
+        (pos, d, item, render_overlay(ep, browser, item, force))
         for pos, d, item in [
             *chapter_band(ep, e, ch, t),
             *overlays(ep, topic, []),
             *graphic_layers(topic),
         ]
     ]
+    shifts = keep_off_faces(ep, topic, crop_ch, layers, force)
     if layers:
-        key = sha(key, [(pos, d, fd.name) for pos, d, fd in layers])
+        key = sha(
+            key,
+            [(pos, d, fd.name, *by) for (pos, d, _, fd), by in zip(layers, shifts, strict=True)],
+        )
     specs = {k: topic[k] for k in ("in", "out") if k in topic}
     options = {k: topic[k] for k in ("fx", "join") if k in topic}
     luts = [
@@ -684,13 +735,14 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     else:
         fc.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[cv][ca]")
     cv = "cv"
-    for k, (pos, duration, fd) in enumerate(layers):
+    for k, ((pos, duration, _, fd), by) in enumerate(zip(layers, shifts, strict=True)):
         inputs += ["-framerate", str(ep.fps), "-i", fd / "%05d.png"]
         scale = "scale=1920:1080," if ep.wide else ""
+        x, y = by or (0, 0)
         fc.append(
             f"[{n + k}:v]format=rgba,{scale}tpad=stop_mode=clone:stop_duration={duration},trim=duration={duration},setpts=PTS-STARTPTS+ceil({pos}/TB)[ov{k}]"
         )
-        fc.append(f"[{cv}][ov{k}]overlay=0:0:eof_action=pass:format=gbrp[cv{k}]")
+        fc.append(f"[{cv}][ov{k}]overlay={x}:{y}:eof_action=pass:format=gbrp[cv{k}]")
         cv = f"cv{k}"
     n += len(layers)
     plain = {

@@ -1,6 +1,5 @@
 """録画から縦型のショート動画を作る(short)"""
 
-import json
 import re
 import shutil
 from itertools import pairwise
@@ -9,11 +8,11 @@ from statistics import median
 import budoux
 import yaml
 
+from .avoid import find_faces
 from .common import (
     CLEAN,
     FONT_CACHE,
     RGB_IN,
-    SKILL,
     TOYUV,
     ass_ts,
     crop_fits,
@@ -24,7 +23,6 @@ from .common import (
     mark,
     portrait_head,
     report,
-    run,
     sha,
     ts,
     write_captions,
@@ -333,18 +331,6 @@ def crop_x(frames, cuts, fps):
         t = f"t-{at - start - 0.5 / fps:.4f}"
         x += f"{dx:+d}*" + (f"gte({t},0)" if cut else f"clip(({t})/{MOVE},0,1)")
     return x
-
-
-def find_faces(ep, start, end, force):
-    """区間の顔の位置と場面の切り替わり(faces.py の出力)"""
-    script, span = SKILL / "scripts" / "faces.py", (f"{start:.3f}", f"{end:.3f}")
-    out = ep.work / "faces" / f"{'-'.join(span)}.json"
-    key = sha("faces", ep.video.stat().st_size, span, ep.fps, script.read_bytes())
-    if force or not fresh(out, key):
-        out.parent.mkdir(exist_ok=True)
-        run(["uv", "run", script, ep.video, *span, ep.fps, out])
-        mark(out, key)
-    return json.loads(out.read_text(encoding="utf-8"))
 
 
 def hidden(box, top, height):
