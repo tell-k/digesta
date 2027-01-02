@@ -111,6 +111,37 @@ class TestEnsureLibass:
         assert Path(actual).resolve().parent.name == expected
 
 
+class TestLocalNarrator:
+    @pytest.fixture
+    def target(self):
+        from digestlib.common import local_narrator
+
+        return local_narrator
+
+    @pytest.mark.parametrize(
+        ("source", "voice", "expected"),
+        [
+            (None, None, None),
+            ("x = 1\n", None, None),
+            (
+                'def narrator(cfg, voice):\n    return cfg["voice"], voice\n',
+                "Kore",
+                ("Leda", "Kore"),
+            ),
+        ],
+    )
+    def test_asks_narrator_of_local_file(self, target, no_local, source, voice, expected):
+        # arrange
+        if source:
+            no_local.write_text(source, encoding="utf-8")
+
+        # act
+        actual = target({"voice": "Leda"}, voice)
+
+        # assert
+        assert actual == expected
+
+
 class TestRun:
     @pytest.fixture
     def target(self):
@@ -684,6 +715,21 @@ class TestEp:
 
         # assert
         assert (ep.cfg["narration"], ep.cfg["bgm"]) == expected
+
+    def test_keeps_narration_that_local_file_reads_when_external_api_denied(
+        self, target, project, no_local
+    ):
+        # arrange
+        no_local.write_text(
+            "def narrator(cfg, voice):\n    return 'mine', print\n", encoding="utf-8"
+        )
+        root = project({"external_api": "deny"})
+
+        # act
+        ep = target(root)
+
+        # assert
+        assert ep.cfg["narration"] == "gemini"
 
     def test_reads_style(self, target, project, tmp_path):
         # arrange

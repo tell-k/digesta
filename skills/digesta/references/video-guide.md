@@ -187,6 +187,7 @@ YAML の注意: 値に「 #」(空白のあとのシャープ)や「: 」を含�
 | `credit` | 文字列 | 締めカード最下部(下から 8px、1 行)の表記。あるときは締めカードの字幕を 25px 上げて重ならないようにする。設定・ルール・ユーザー指示がある場合だけ記載。VOICEVOX と council では必須(rules.md) |
 
 - gemini と lyria は、`external_api: allow` と API キーが要る。キーは、会議かプロジェクトのフォルダの `.env` に `GEMINI_API_KEY=...` と書く(`.env` が最優先。次に環境変数、`~/.config/digesta/gemini.env`)。Lyria は課金が有効なキーでないと使えない。キーがないときは、ユーザーに置き方を案内する(中身は表示しない)。
+- 手元だけの拡張: `~/.config/digesta/local.py` に `narrator(cfg, voice)` を書くと、ナレーションの合成を自分の道具に任せられる(手元の音声合成で読む、など)。引き受ける設定のときは `(名前, 読む関数)` を、引き受けないときは `None` を返す。読む関数は `(text, dst)` を受けて `dst` に WAV を書く。引き受けた声は外部 API を使わないので、`external_api` が `ask` や `deny` でも止まらず、`deny` でも say に切り替わらない。ナレーションの表示に「を 名前 で」と出る。名前が変わると、声を合成し直す。
 - voicevox はローカルのエンジンが要る: `docker run -d --name voicevox_digesta -p 127.0.0.1:50021:50021 voicevox/voicevox_engine:cpu-latest`。
 - BGM は一度作ると、`bgm_prompt` と `bgm_model` を変えない限り使い回す。ユーザーが聞いて気に入った曲は、`work/` の外にコピーして `bgm: そのパス` に固定しておくと、設定や skill の更新で作り直されない。
 - 曲を変えたいときは `digest.py bgm <会議> --force`。

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .common import die, dur_of, fresh, mark, run, sha
+from .common import die, dur_of, fresh, local_narrator, mark, run, sha
 
 ENV_DIRS = []  # .env を探すディレクトリ(会議 → プロジェクト → 実行した場所)。main で設定する
 
@@ -177,7 +177,10 @@ def gemini_audio(body, what):
 
 def tts(ep, text, dst, voice=None):
     c, eng = ep.cfg, ep.cfg["narration"]
-    if eng == "gemini":
+    local = local_narrator(c, voice)
+    if local:
+        local[1](text, dst)
+    elif eng == "gemini":
         ep.need_external("Gemini TTS のナレーション")
         dst.write_bytes(
             gemini_audio(
@@ -242,6 +245,7 @@ def tts(ep, text, dst, voice=None):
 
 def narr_key(ep, text):
     c = ep.cfg
+    local = local_narrator(c)
     return sha(
         c["narration"],
         c["voice"],
@@ -250,6 +254,7 @@ def narr_key(ep, text):
         c["voicevox_speaker"],
         c["say_voice"],
         text,
+        *(local[:1] if local else ()),
     )
 
 
@@ -358,6 +363,7 @@ def cmd_narration(ep, a, quiet=False):
         print(
             f"ナレーション {len(cards)} 本({ep.cfg['narration']}"
             + (f" / {ep.cfg['voice']}" if ep.cfg["narration"] == "gemini" else "")
+            + (f" を {local[0]} で" if (local := local_narrator(ep.cfg)) else "")
             + f"、{ep.speed:g} 倍速)。今回合成: {', '.join(made) or 'なし'}"
             + (f"。速さだけ変更: {len(sped)} 本" if sped else "")
         )
