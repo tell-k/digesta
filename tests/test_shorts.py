@@ -19,6 +19,13 @@ FACE = {
     "view": "face",
     "clips": [{"start": 10, "end": 14, "subs": [[10.5, 13, "うれしいです"]]}],
 }
+# 1280x720 の録画で、左右に並ぶ 2 人の領域
+SPEAKERS = {"山田": "640:360:0:180", "佐藤": "640:360:640:180"}
+
+
+def face_with(**clip):
+    """FACE の clip に書き足したショート"""
+    return {**FACE, "clips": [{**FACE["clips"][0], **clip}]}
 
 
 def faces_at(*spots, size=100, top=200):
@@ -37,17 +44,33 @@ def ep(tmp_path):
     (tmp_path / "rec.mp4").write_bytes(b"video")
     return SimpleNamespace(
         name="m1",
+        root=tmp_path,
         digest=tmp_path / "digest",
         work=tmp_path / "work",
         out=tmp_path / "output",
         video=tmp_path / "rec.mp4",
         fps=24,
         paper="0xffffff",
-        cfg={"clean_audio": True},
+        cfg={"clean_audio": True, "speakers": SPEAKERS},
         full_ass_head="PlayResX: 1920\nPlayResY: 1080\n",
         need_digest=lambda: None,
         cuts=lambda required: {},
     )
+
+
+@pytest.fixture
+def scan(monkeypatch):
+    """faces.py の代わり。found を書き出し、渡された区間を控える"""
+    from digestlib import shorts
+
+    state = SimpleNamespace(found={"cuts": [], "faces": faces_at(600, 600)}, spans=[])
+
+    def run(cmd):
+        state.spans.append(cmd[4:7])
+        Path(cmd[-1]).write_text(json.dumps(state.found), encoding="utf-8")
+
+    monkeypatch.setattr(shorts, "run", run)
+    return state
 
 
 class TestLoadShorts:
@@ -78,10 +101,12 @@ class TestLoadShorts:
 
 class TestCheckShorts:
     @pytest.fixture
-    def target(self):
+    def target(self, ep):
         from digestlib.shorts import check_shorts
 
-        return lambda shorts, size=(1280, 720): check_shorts(shorts, size, lambda c: c.get("subs"))
+        return lambda shorts, size=(1280, 720): check_shorts(
+            ep, shorts, size, lambda c: c.get("subs")
+        )
 
     @pytest.mark.parametrize(
         "short",
@@ -89,7 +114,8 @@ class TestCheckShorts:
             pytest.param(SHORT, id="view を省くと stack"),
             pytest.param({**SHORT, "view": "stack"}, id="stack"),
             pytest.param(FACE, id="face"),
-            pytest.param({**FACE, "clips": [{**FACE["clips"][0], "focus": 0}]}, id="focus"),
+            pytest.param(face_with(focus=0), id="focus"),
+            pytest.param(face_with(follow=[[10, "山田"], [12, "all"]]), id="follow"),
         ],
     )
     def test_accepts_valid_short(self, target, short):
@@ -135,14 +161,29 @@ class TestCheckShorts:
                 id="stack に focus",
             ),
             pytest.param(
-                [{**FACE, "clips": [{**FACE["clips"][0], "focus": 1.2}]}],
+                [face_with(focus=1.2)],
                 "0〜1 の数で書く(いまは [1.2])",
                 id="focus が画面の外",
             ),
             pytest.param(
-                [{**FACE, "clips": [{**FACE["clips"][0], "focus": "左"}]}],
+                [face_with(focus="左")],
                 "0〜1 の数で書く(いまは ['左'])",
                 id="focus が数でない",
+            ),
+            pytest.param(
+                [{**SHORT, "clips": [{**SHORT["clips"][0], "follow": "speakers"}]}],
+                "follow は view: face で使う",
+                id="stack に follow",
+            ),
+            pytest.param(
+                [face_with(focus=0.3, follow=[[10, "山田"]])],
+                "focus と follow は書けない",
+                id="focus と follow",
+            ),
+            pytest.param(
+                [face_with(follow=[[10, "鈴木"]])],
+                "shorts.yaml: award: follow の 鈴木 が",
+                id="領域のない話者",
             ),
         ],
     )
@@ -154,12 +195,35 @@ class TestCheckShorts:
         assert (len(errs), expected in errs[0]) == (1, True)
 
     @pytest.mark.parametrize(("width", "expected"), [(720, 0), (718, 1)])
-    def test_rejects_recording_too_narrow_for_face(self, target, width, expected):
+    def test_rejects_recording_too_narrow_for_face(self, target, ep, width, expected):
+        # arrange
+        ep.cfg["speakers"] = {}
+
         # act
         errs, _ = target([FACE], (width, 1080))
 
         # assert
         assert len(errs) == expected
+
+    def test_rejects_speaker_area_outside_recording(self, target, ep):
+        # arrange
+        ep.cfg["speakers"] = {"山田": "640:360:900:180"}
+
+        # act
+        errs, _ = target([FACE])
+
+        # assert
+        assert (len(errs), "digesta.md: " in errs[0], "山田" in errs[0]) == (1, True, True)
+
+    def test_warns_busy_switching(self, target):
+        # arrange
+        follow = [[10, "山田"], [11, "佐藤"], [12, "山田"]]
+
+        # act
+        errs, warns = target([face_with(follow=follow)])
+
+        # assert
+        assert (errs, len(warns), "10〜14 秒で画面が 2 回" in warns[0]) == ([], 1, True)
 
     @pytest.mark.parametrize(
         ("change", "expected"),
@@ -476,20 +540,6 @@ class TestCropX:
 
 class TestFaceCrop:
     @pytest.fixture
-    def scan(self, ep, monkeypatch):
-        """faces.py の代わり。found を書き出し、渡された区間を控える"""
-        from digestlib import shorts
-
-        state = SimpleNamespace(found={"cuts": [], "faces": faces_at(600, 600)}, spans=[])
-
-        def run(cmd):
-            state.spans.append(cmd[4:7])
-            Path(cmd[-1]).write_text(json.dumps(state.found), encoding="utf-8")
-
-        monkeypatch.setattr(shorts, "run", run)
-        return state
-
-    @pytest.fixture
     def target(self, ep, scan):
         from digestlib.shorts import face_crop
 
@@ -562,6 +612,115 @@ class TestFaceCrop:
         assert notes == []
 
 
+class TestFollowCrop:
+    @pytest.fixture
+    def target(self):
+        """領域と、調べた顔から決めた枠"""
+        from digestlib.shorts import follow_crop
+
+        return lambda area, faces: follow_crop(area, {"faces": faces})[0]
+
+    @pytest.mark.parametrize(
+        ("faces", "expected"),
+        [
+            pytest.param(faces_at(300, 320, 600), "240:360:200:180", id="顔の位置の中央値"),
+            pytest.param(faces_at(20), "240:360:0:180", id="左の端"),
+            pytest.param(faces_at(630), "240:360:400:180", id="右の端"),
+            pytest.param(faces_at(None), "240:360:200:180", id="顔なしは領域の中央"),
+            pytest.param(faces_at(640), "240:360:200:180", id="隣の領域の顔は見ない"),
+            pytest.param(faces_at(300, top=0), "240:360:200:180", id="領域の上の顔は見ない"),
+            pytest.param(
+                [[10, [[250, 200, 100, 100], [500, 200, 50, 50]]]],
+                "240:360:180:180",
+                id="大きいほうの顔",
+            ),
+        ],
+    )
+    def test_places_frame_in_area(self, target, faces, expected):
+        # act
+        actual = target(SPEAKERS["山田"], faces)
+
+        # assert
+        assert actual == expected
+
+    def test_keeps_width_of_narrow_area(self, target):
+        # act
+        actual = target("200:360:100:180", faces_at(120))
+
+        # assert
+        assert actual == "200:300:100:210"
+
+
+class TestFaceScreen:
+    @pytest.fixture
+    def target(self, ep, scan):
+        """10〜14 秒の clip の (フィルタ, 注意)"""
+        from digestlib.shorts import face_screen
+
+        return lambda subs=(), **clip: face_screen(
+            ep, {"start": 10, "end": 14, **clip}, 0, (1280, 720), subs, False
+        )
+
+    def test_fills_screen_below_title(self, target):
+        # act
+        fc, _ = target(focus=0.5)
+
+        # assert
+        place = "crop=480:720:400:0,scale=1080:1620:", "pad=1080:1920:0:300:"
+        assert [x in fc[0] for x in place] == [True, True]
+
+    def test_switches_between_speakers_and_whole_recording(self, target, scan):
+        # act
+        fc, notes = target(follow=[[10, "山田"], [11, "all"], [12.5, "佐藤"]])
+
+        # assert
+        graph = ";".join(fc)
+        actual = {
+            "parts": [
+                "trim=start_frame=0:end_frame=24,setpts=PTS-STARTPTS,crop=240:360:400:180,"
+                in graph,
+                "trim=start_frame=24:end_frame=60,setpts=PTS-STARTPTS,"
+                "scale=1080:1620:force_original_aspect_ratio=decrease:" in graph,
+                "trim=start_frame=60,setpts=PTS-STARTPTS,crop=240:360:840:180," in graph,
+            ],
+            "below_title": "pad=1080:1920:0:300:" in fc[-1],
+            "notes": notes,
+            "scans": len(scan.spans),
+        }
+        expected = {
+            "parts": [True, True, True],
+            "below_title": True,
+            "notes": ["佐藤 の領域に顔が見つからないので、領域の中央で切った"],
+            "scans": 1,
+        }
+        assert actual == expected
+
+    def test_shows_whole_recording_without_scan(self, target, scan):
+        # act
+        _, notes = target(follow=[[10, "all"]])
+
+        # assert
+        assert (notes, scan.spans) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("top", "subs", "expected"),
+        [
+            pytest.param(330, ["字幕"], 1, id="字幕に掛かる"),
+            pytest.param(330, [], 0, id="字幕がない"),
+            pytest.param(300, ["字幕"], 0, id="字幕より上"),
+        ],
+    )
+    def test_notes_face_behind_subs(self, target, scan, top, subs, expected):
+        # arrange
+        scan.found = {"cuts": [], "faces": faces_at(300, top=top)}
+
+        # act
+        _, notes = target(subs, follow=[[10, "山田"]])
+
+        # assert
+        assert ["山田 の顔が字幕に掛かる" in x for x in notes] == [True] * expected
+
+
 class TestDraw:
     @pytest.fixture
     def target(self):
@@ -610,24 +769,13 @@ class TestDraw:
         }
         assert actual == expected
 
-    def test_fills_screen_with_face(self, target, ep):
+    def test_puts_subs_on_given_screen(self, target, ep):
         # act
-        ass, _, fc, _ = target(ep, FACE, {}, ["480:720:360:0"])
+        ass, _, fc, _ = target(ep, FACE, {}, [["[0:v]null[v0]"]])
 
         # assert
-        actual = {
-            "sub": ass.splitlines()[2],
-            "crop": "crop=480:720:360:0,scale=1080:1620:" in fc,
-            "place": "pad=1080:1920:0:300:" in fc,
-            "band": "drawbox" in fc,
-        }
-        expected = {
-            "sub": "Dialogue: 0,0:00:00.50,0:00:03.00,Full,,0,0,0,,{\\pos(500,1440)}うれしいです",
-            "crop": True,
-            "place": True,
-            "band": False,
-        }
-        assert actual == expected
+        sub = "Dialogue: 0,0:00:00.50,0:00:03.00,Full,,0,0,0,,{\\pos(500,1440)}うれしいです"
+        assert (ass.splitlines()[2], fc.startswith("[0:v]null[v0];")) == (sub, True)
 
 
 class TestDrawLooseMatch:
