@@ -90,6 +90,8 @@ DEFAULTS = {
     "compact": False,
     # 録画の切り抜きの字幕を、話した所まで色を変える。光るのは、語の時刻(asr.py windows --asr)があり、文が発話とほぼ同じ字幕だけ
     "karaoke": False,
+    # 話している人に画面を寄せるとき(cuts.yaml の follow)の、それぞれが映る領域。{名前: 幅:高さ:左:上}(録画のピクセル)
+    "speakers": {},
     "topic_title": "top-left",  # layout: wide で冒頭 3 秒だけ出す話題名の位置: top-left / top-right / none。録画の左上にロゴがあるなら top-right
     "size": "1920x1080",  # layout: full のみ 1080x1920 も選べる
     "full_cards": "opening,outro",  # layout: full で出すカード。opening / chapter / recap / ending / outro をカンマ区切りか YAML のリストで
@@ -201,6 +203,21 @@ def dur_of(p):
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)]
         )
     )
+
+
+def frame_size(video):
+    """録画の (幅, 高さ)"""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries"]
+    out = subprocess.check_output([*cmd, "stream=width,height", "-of", "csv=p=0", str(video)])
+    w, h = out.decode().split()[0].strip(",").split(",")[:2]
+    return int(w), int(h)
+
+
+def crop_fits(crop, size):
+    """crop が 幅:高さ:左:上 の形で、大きさ size の録画に収まるか"""
+    m = re.fullmatch(r"(\d+):(\d+):(\d+):(\d+)", str(crop))
+    w, h, left, upper = map(int, m.groups()) if m else (0, 0, 0, 0)
+    return bool(w and h) and left + w <= size[0] and upper + h <= size[1]
 
 
 def ts(t):

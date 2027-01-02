@@ -8,8 +8,18 @@ import shutil
 import yaml
 
 from .browser import browser
-from .common import CHAPTER_COLORS, VIDEO_EXT, die, dur_of, grab_frame, icon_source, report, ts
-from .edit import BAND_AT, BAND_SEC, check_effects, overlays, timeline
+from .common import (
+    CHAPTER_COLORS,
+    VIDEO_EXT,
+    die,
+    dur_of,
+    frame_size,
+    grab_frame,
+    icon_source,
+    report,
+    ts,
+)
+from .edit import BAND_AT, BAND_SEC, check_effects, overlays, switches, timeline
 from .narration import apply_yomi, voice_ready, voice_sec
 from .slides import (
     DIAGRAM_KINDS,
@@ -20,6 +30,7 @@ from .slides import (
     topic_slides,
 )
 from .story import check_story, headings
+from .turns import check_follow, check_speakers
 from .words import align_best, windows
 
 
@@ -64,6 +75,13 @@ def cmd_frames(ep, a):
         for pos, length, _ in overlays(ep, topics.get(n, {}), []):
             if pos < d:
                 times.append(pos + min(length, d - pos) / 2)
+        # 画面が切り替わった直後。終わりぎわの切り替えは、抜けるコマがないので除く
+        times += [
+            pos + 0.1
+            for rows in switches(ep, topics.get(n, {}))
+            for pos, *_ in rows[1:]
+            if pos + 0.2 < d
+        ]
         for t in times:
             out = tmp / f"{len(tiles):03d}.png"
             grab_frame(f, f"{t:.2f}", out, "scale=480:-1")
@@ -728,6 +746,9 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
             warns.append(
                 f"cuts.yaml: {i}章の切り抜きがない({'章が動画に出ない' if ep.compact else 'カードだけの章になる'})"
             )
+    speakers = ep.cfg["speakers"]
+    if speakers and (video := ep.media(VIDEO_EXT, required=False)):
+        errs += [f"digesta.md: {x}" for x in check_speakers(speakers, frame_size(video))]
     wins = windows(ep.work) if ep.karaoke else []
     for c in cuts if isinstance(cuts, list) else []:
         n = c.get("chapter")
@@ -879,6 +900,12 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
                     errs.append(
                         f"cuts.yaml: {n}章「{t.get('title')}」の clip {a0}-{b0} は end が start 以下"
                     )
+                if "follow" in cl:
+                    fe, fw = check_follow(ep, cl)
+                    errs += [f"cuts.yaml: {n}章「{t.get('title')}」の {x}" for x in fe]
+                    warns += [
+                        f"cuts.yaml: {n}章「{t.get('title')}」の clip {a0}-{b0} で{x}" for x in fw
+                    ]
                 prev = a0
                 for sub in cl.get("subs") or []:
                     if not (isinstance(sub, list) and len(sub) == 3):
@@ -995,8 +1022,13 @@ def cmd_plan(ep, a):
                     add(slide_seg_name(n, t, s_), d, how + " " + sl.get("kind", "text"))
                     talk += d
                 continue
-            d = max(off + length for _, _, off, length, _ in timeline(topic))
+            d, top = max(off + length for _, _, off, length, _ in timeline(topic)), total
             add(f"t{n}{t}", d)
+            rows += [
+                f"  {ts(top + pos):>8}    録画 {at:g} 秒から {who}"
+                for turns in switches(ep, topic)
+                for pos, at, who in turns
+            ]
             talk += d
         if ch.get("recap") and ep.card_on("recap"):
             add(f"recap{n}", *card_len(f"recap{n}", 0.8))

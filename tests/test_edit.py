@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,6 +86,46 @@ class TestCropFilter:
 
         # assert
         assert actual.split("in_color_matrix")[0] == expected
+
+
+class TestSwitch:
+    @pytest.fixture
+    def target(self):
+        """344.6 秒から始まる clip の、コマごとに映る人。録画の最初のコマは、しばしば 0 秒より少しあとに来る"""
+        from digestlib.edit import switch
+
+        def call(turns, fps, frames):
+            (head, *parts, tail), out = switch("0:v", "f0", turns, {"山田": "Y", "佐藤": "S"}, fps)
+            assert (f"fps={fps}:start_time=0," in head, tail.endswith(f"[{out}]")) == (True, True)
+            shown = []
+            for part in parts:
+                first, last, who = re.findall(
+                    r"start_frame=(\d+)(?::end_frame=(\d+))?,.*,([YS]),", part
+                )[0]
+                shown += [who] * (int(last or frames) - int(first))
+            return "".join(shown)
+
+        return call
+
+    @pytest.mark.parametrize("fps", [24, 30])
+    @pytest.mark.parametrize("at", [0.5, 0.99, 1.01])
+    def test_switches_on_nearest_frame(self, target, fps, at):
+        # arrange
+        turns = [(344.6, 344.6 + at, "山田"), (344.6 + at, 345.6 + at, "佐藤")]
+        frames = round((1 + at) * fps)
+
+        # act
+        actual = target(turns, fps, frames)
+
+        # assert
+        assert actual == "Y" * round(at * fps) + "S" * (frames - round(at * fps))
+
+    def test_returns_to_same_person(self, target):
+        # act
+        actual = target([(0, 1, "山田"), (1, 2, "佐藤"), (2, 3, "山田")], 4, 12)
+
+        # assert
+        assert actual == "YYYYSSSSYYYY"
 
 
 class TestEnc:
@@ -468,6 +509,34 @@ class TestTopicTime:
 
         # assert
         assert actual == 3.5
+
+
+class TestSwitches:
+    @pytest.fixture
+    def target(self):
+        from digestlib.edit import switches
+
+        return switches
+
+    def test_places_people_on_topic_time(self, target, ep):
+        # arrange
+        clips = [
+            {"start": 0, "end": 10},
+            {"start": 20, "end": 30, "follow": [[20, "山田"], [24, "佐藤"]], "fx": {"speed": 2}},
+        ]
+
+        # act
+        actual = target(ep, {"clips": clips})
+
+        # assert
+        assert actual == [[], [(10, 20, "山田"), (12, 24, "佐藤")]]
+
+    def test_returns_nothing_for_slide(self, target, ep):
+        # act
+        actual = target(ep, {"slide": {}})
+
+        # assert
+        assert actual == []
 
 
 class TestOverlays:
@@ -1154,6 +1223,97 @@ class TestBuildTopic:
         target(*args)
         words([[begin, 11, "表彰"], [11.5, 12, "します"], [14, 15, "拍手"]])
         ep.style["accent"] = accent
+
+        # act
+        _, built = target(*args)
+
+        # assert
+        assert built == expected
+
+    def test_switches_picture_but_not_sound(self, target, ep, frame, ffmpeg):
+        # arrange
+        from digestlib.edit import crop_filter
+
+        ep.cfg["speakers"] = {"山田": "640:360:0:180"}
+        clip = {"start": 10, "end": 14, "crop": "1280:720:0:0"}
+        args = (frame, ep.work / "seg", True)
+        target(ep, {"chapters": [{}]}, 1, 0, {"title": "対談", "clips": [clip]}, *args)
+        followed = {**clip, "follow": [[12, "山田"]]}
+
+        # act
+        target(ep, {"chapters": [{}]}, 1, 0, {"title": "対談", "clips": [followed]}, *args)
+
+        # assert
+        plain, fc = (filters_of(x.cmd) for x in ffmpeg)
+        wide, near = (crop_filter(x, 1280, 720) for x in ("1280:720:0:0", "640:360:0:180"))
+        assert (fc[:5], fc[5:]) == (
+            [
+                "[0:v]fps=30:start_time=0,split=2[f0s0][f0s1]",
+                f"[f0s0]trim=start_frame=0:end_frame=60,setpts=PTS-STARTPTS,{wide},setsar=1[f0w0]",
+                f"[f0s1]trim=start_frame=60,setpts=PTS-STARTPTS,{near},setsar=1[f0w1]",
+                "[f0w0][f0w1]concat=n=2[f0]",
+                plain[0].replace(f"[0:v]{wide},", "[f0]"),
+            ],
+            plain[1:],
+        )
+
+    @pytest.mark.parametrize(
+        ("name", "area", "at", "expected"),
+        [
+            pytest.param("佐藤", "640:360:640:0", 12, False, id="映さない人の領域"),
+            pytest.param("山田", "640:360:0:0", 12, True, id="映す人の領域"),
+            pytest.param("佐藤", "640:360:640:180", 12.5, True, id="切り替える時刻"),
+        ],
+    )
+    def test_rebuilds_when_shown_area_or_time_changes(
+        self, target, ep, frame, ffmpeg, monkeypatch, name, area, at, expected
+    ):
+        # arrange
+        from digestlib import edit
+
+        monkeypatch.setattr(edit, "dur_of", lambda p: 4.0)
+        ep.cfg["speakers"] = {"山田": "640:360:0:180", "佐藤": "640:360:640:180"}
+        build = lambda at: target(
+            ep,
+            {"chapters": [{}]},
+            1,
+            0,
+            {"title": "対談", "clips": [{"start": 10, "end": 14, "follow": [[at, "山田"]]}]},
+            frame,
+            ep.work / "seg",
+            False,
+        )
+        build(12)
+        ep.cfg["speakers"][name] = area
+
+        # act
+        _, built = build(at)
+
+        # assert
+        assert built == expected
+
+    @pytest.mark.parametrize(
+        ("caption", "expected"),
+        [
+            pytest.param("00:00:11.000 --> 00:00:16.000\n山田: 直した文", False, id="文だけ"),
+            pytest.param("00:00:12.500 --> 00:00:16.000\n山田: 文", True, id="話し始める時刻"),
+        ],
+    )
+    def test_rebuilds_when_speaker_changes_in_captions(
+        self, target, ep, frame, ffmpeg, monkeypatch, caption, expected
+    ):
+        # arrange
+        from digestlib import edit
+
+        monkeypatch.setattr(edit, "dur_of", lambda p: 8.0)
+        ep.root = ep.digest.parent
+        ep.cfg["speakers"] = {"山田": "640:360:0:180"}
+        topic = {"title": "対談", "clips": [{"start": 8, "end": 16, "follow": "speakers"}]}
+        args = (ep, {"chapters": [{}]}, 1, 0, topic, frame, ep.work / "seg", False)
+        srt = ep.root / "rec.srt"
+        srt.write_text("00:00:11.000 --> 00:00:16.000\n山田: 文", encoding="utf-8")
+        target(*args)
+        srt.write_text(caption, encoding="utf-8")
 
         # act
         _, built = target(*args)

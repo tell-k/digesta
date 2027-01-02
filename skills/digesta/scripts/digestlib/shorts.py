@@ -3,8 +3,8 @@
 import json
 import re
 import shutil
-import subprocess
 from itertools import pairwise
+from statistics import median
 
 import budoux
 import yaml
@@ -16,8 +16,10 @@ from .common import (
     SKILL,
     TOYUV,
     ass_ts,
+    crop_fits,
     die,
     ensure_libass,
+    frame_size,
     fresh,
     mark,
     portrait_head,
@@ -27,8 +29,9 @@ from .common import (
     ts,
     write_captions,
 )
-from .edit import KARAOKE_ON_VIDEO, karaoke_text, write_seg
+from .edit import KARAOKE_ON_VIDEO, karaoke_text, switch, write_seg
 from .prepare import sync_lib
+from .turns import ALL, check_follow, check_speakers, clip_turns
 from .video import check_audio, encode, join_voice
 from .words import align_best, windows
 
@@ -49,6 +52,7 @@ GAP = 1.0  # これより長く見えなければ、別の人とみなす(秒)
 SAFE = 0.6  # 顔の中心が枠の幅のこの割合に収まっている間は、枠を動かさない
 HOLD = 1.0  # これより短い動きは追わない(秒)
 MOVE = 0.5  # 枠を動かすのにかける時間(秒)
+COVERED = "顔が字幕に掛かるかもしれない。コマを見て、口元が隠れるなら別の場面を選ぶ"
 CALM = 10  # 枠が動くのは、平均してこの秒数に 1 回まで。超えると注意を出す
 
 
@@ -57,14 +61,6 @@ def load_shorts(ep):
     if not f.exists():
         die("digest/shorts.yaml がない。書き方は references/shorts.md")
     return yaml.safe_load(f.read_text(encoding="utf-8")) or []
-
-
-def frame_size(video):
-    """録画の (幅, 高さ)"""
-    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries"]
-    out = subprocess.check_output([*cmd, "stream=width,height", "-of", "csv=p=0", str(video)])
-    w, h = out.decode().split()[0].strip(",").split(",")[:2]
-    return int(w), int(h)
 
 
 def frame_width(height):
@@ -84,20 +80,20 @@ def check_view(x, size):
     if view != "stack":
         return [f"view は stack / face のどちらか(いまは {view!r})"]
     for side in ("top", "bottom"):
-        m = re.fullmatch(r"(\d+):(\d+):(\d+):(\d+)", str(x.get(side, "")))
-        w, h, left, upper = map(int, m.groups()) if m else (0, 0, 0, 0)
-        if not w or not h or left + w > size[0] or upper + h > size[1]:
+        if not crop_fits(x.get(side), size):
             errs.append(
                 f"{side} は録画({size[0]}x{size[1]})の中の 幅:高さ:左:上 で書く(いまは {x.get(side)!r})"
             )
     return errs
 
 
-def check_shorts(shorts, size, subs):
+def check_shorts(ep, shorts, size, subs):
     """shorts.yaml の (誤り, 注意)。size は録画の大きさ、subs は clip の字幕を返す関数"""
     if not isinstance(shorts, list) or not shorts:
         return ["shorts.yaml: ショートのリストを書く"], []
     errs, warns, names = [], [], []
+    if speakers := ep.cfg["speakers"]:
+        errs += [f"digesta.md: {e}" for e in check_speakers(speakers, size)]
     for i, x in enumerate(shorts, 1):
         if not isinstance(x, dict):
             errs.append(f"shorts.yaml: {i} 本目が name / title / clips などの組でない")
@@ -126,6 +122,16 @@ def check_shorts(shorts, size, subs):
             errs.append(f"{at}: focus は view: face で使う")
         elif not all(type(v) in (int, float) and 0 <= v <= 1 for v in focus):
             errs.append(f"{at}: focus は画面の左からの割合を 0〜1 の数で書く(いまは {focus})")
+        follow = [c for c in x["clips"] if "follow" in c]
+        if follow and x.get("view", "stack") == "stack":
+            errs.append(f"{at}: follow は view: face で使う")
+            follow = []
+        if any("focus" in c for c in follow):
+            errs.append(f"{at}: 同じ clip に focus と follow は書けない")
+        for c in follow:
+            fe, fw = check_follow(ep, c)
+            errs += [f"{at}: {e}" for e in fe]
+            warns += [f"{at}: {c['start']}〜{c['end']} 秒で{w}" for w in fw]
         if (total := sum(b - a for a, b in clips)) > LIMIT:
             warns.append(f"{at}: {total:.0f} 秒ある(目安は {LIMIT} 秒まで)")
         if not all(subs(c) for c in x["clips"]):
@@ -341,6 +347,11 @@ def find_faces(ep, start, end, force):
     return json.loads(out.read_text(encoding="utf-8"))
 
 
+def hidden(box, top, height):
+    """上端 top、高さ height の枠を見出しの下いっぱいに広げると、顔が字幕に掛かるか"""
+    return HEAD + (box[1] + box[3] - top) * (HEIGHT - HEAD) / height > SUB_TOP
+
+
 def face_crop(ep, clip, size, subs, force):
     """view: face の clip で、録画から切り取る枠(ffmpeg の crop の値)と、仕上がりへの注意"""
     (full, height), start, end = size, float(clip["start"]), float(clip["end"])
@@ -358,9 +369,8 @@ def face_crop(ep, clip, size, subs, force):
     n = sum(not cut for _, _, cut in moves(frames, found["cuts"]))
     if n * CALM > end - start:
         notes.append(f"場面の途中で枠が {n} 回動く。落ち着かなければ focus で固定できる")
-    scale = (HEIGHT - HEAD) / height
-    if subs and any(HEAD + (y + h) * scale > SUB_TOP for _, y, _, h in faces):
-        notes.append("顔が字幕に掛かるかもしれない。コマを見て、口元が隠れるなら別の場面を選ぶ")
+    if subs and any(hidden(box, 0, height) for box in faces):
+        notes.append(COVERED)
     return f"{width}:{height}:'{crop_x(frames, found['cuts'], ep.fps)}':0", notes
 
 
@@ -380,20 +390,63 @@ def stack_screen(ep, short, i, d):
     return fc, band + BAND // 2
 
 
-def face_screen(ep, crop, i):
-    """i 番目の clip から crop の枠を切り取り、見出しの下いっぱいに広げるフィルタと、字幕の中心の高さ"""
+def follow_crop(area, found):
+    """speakers の領域から切り取る枠(ffmpeg の crop の値)と、領域に映る顔。found は faces.py の出力"""
+    w, h, left, top = (int(x) for x in area.split(":"))
+    width = min(w, frame_width(h))
+    height = min(h, round(w * (HEIGHT - HEAD) / WIDTH / 2) * 2)
+    faces = []
+    for _, boxes in found["faces"]:
+        faces += [
+            box
+            for box in boxes
+            if left <= center(box) < left + w and top <= box[1] + box[3] / 2 < top + h
+        ][:1]
+    middle = median(map(center, faces)) if faces else left + w / 2
+    x = round(min(max(middle - width / 2, left), left + w - width))
+    return f"{width}:{height}:{x}:{top + (h - height) // 2}", faces
+
+
+def follow_screen(ep, turns, i, subs, force):
+    """i 番目の clip で、話す人に合わせて画面を切り替えるフィルタと、仕上がりへの注意"""
+    full = f"{WIDTH}:{HEIGHT - HEAD}"
+    look = f"flags=lanczos:{RGB_IN}"
+    screens = {
+        ALL: f"scale={full}:force_original_aspect_ratio=decrease:{look},pad={full}:(ow-iw)/2:(oh-ih)/2:color={ep.paper}"
+    }
+    notes = []
+    whos = dict.fromkeys(who for *_, who in turns if who != ALL)
+    found = find_faces(ep, turns[0][0], turns[-1][1], force) if whos else {}
+    for who in whos:
+        crop, faces = follow_crop(ep.cfg["speakers"][who], found)
+        screens[who] = f"crop={crop},scale={full}:{look}"
+        _, height, _, top = (int(x) for x in crop.split(":"))
+        if not faces:
+            notes.append(f"{who} の領域に顔が見つからないので、領域の中央で切った")
+        if subs and any(hidden(box, top, height) for box in faces):
+            notes.append(f"{who} の{COVERED}")
+    fc, out = switch(f"{i}:v", f"f{i}", turns, screens, ep.fps)
+    fc.append(f"[{out}]pad={WIDTH}:{HEIGHT}:0:{HEAD}:color={ep.paper}[v{i}]")
+    return fc, notes
+
+
+def face_screen(ep, clip, i, size, subs, force):
+    """i 番目の clip を、見出しの下いっぱいに広げるフィルタと、仕上がりへの注意"""
+    if turns := clip_turns(ep, clip):
+        return follow_screen(ep, turns, i, subs, force)
+    crop, notes = face_crop(ep, clip, size, subs, force)
     fc = f"[{i}:v]fps={ep.fps},crop={crop},scale={WIDTH}:{HEIGHT - HEAD}:flags=lanczos:{RGB_IN},pad={WIDTH}:{HEIGHT}:0:{HEAD}:color={ep.paper},setsar=1[v{i}]"
-    return [fc], SUB_Y
+    return [fc], notes
 
 
-def draw(ep, short, cuts, crops=()):
-    """1 本ぶんの (ASS, 入力, フィルタ, 長さ)。crops は、view: face で clip ごとに切り取る枠"""
+def draw(ep, short, cuts, screens=()):
+    """1 本ぶんの (ASS, 入力, フィルタ, 長さ)。screens は、view: face で clip ごとの画面を作るフィルタ"""
     wins = windows(ep.work)
     ass, inputs, fc, off = portrait_head(ep.full_ass_head), [], [], 0.0
     for i, c in enumerate(short["clips"]):
         a, d = float(c["start"]), float(c["end"]) - float(c["start"])
         inputs += ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", ep.video]
-        screen, y = face_screen(ep, crops[i], i) if crops else stack_screen(ep, short, i, d)
+        screen, y = (screens[i], SUB_Y) if screens else stack_screen(ep, short, i, d)
         fc += [
             *screen,
             f"[{i}:a]aresample=48000,{CLEAN if ep.cfg['clean_audio'] else 'highpass=f=70'},afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1[a{i}]",
@@ -424,7 +477,7 @@ def cmd_short(ep, a):
     ep.need_digest()
     shorts, cuts, size = load_shorts(ep), ep.cuts(required=False), frame_size(ep.video)
     report(
-        *check_shorts(shorts, size, lambda c: clip_subs(c, cuts)),
+        *check_shorts(ep, shorts, size, lambda c: clip_subs(c, cuts)),
         "short を実行する",
     )
     names = [x["name"] for x in shorts]
@@ -440,8 +493,10 @@ def cmd_short(ep, a):
         if a.args and name not in a.args:
             continue
         clips = short["clips"] if short.get("view") == "face" else []
-        followed = [face_crop(ep, c, size, clip_subs(c, cuts), a.force) for c in clips]
-        ass, inputs, fc, d = draw(ep, short, cuts, [crop for crop, _ in followed])
+        faces = [
+            face_screen(ep, c, i, size, clip_subs(c, cuts), a.force) for i, c in enumerate(clips)
+        ]
+        ass, inputs, fc, d = draw(ep, short, cuts, [screen for screen, _ in faces])
         made, movie = seg / f"{name}.mp4", ep.out / f"{ep.name}_short_{name}.mp4"
         key = sha("short", ass, inputs, fc, ep.video.stat().st_size)
         if a.force or not fresh(made, key):
@@ -456,6 +511,6 @@ def cmd_short(ep, a):
         for ext in (".mp4", ".srt", ".vtt"):
             shutil.copy(made.with_suffix(ext), movie.with_suffix(ext))
         print(f"出力: {movie}({ts(d)})")
-        for c, (_, notes) in zip(clips, followed, strict=True):
+        for c, (_, notes) in zip(clips, faces, strict=True):
             for note in notes:
                 print(f"注意: {name} の {c['start']}〜{c['end']} 秒: {note}")

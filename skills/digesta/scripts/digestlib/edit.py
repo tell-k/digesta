@@ -25,6 +25,7 @@ from .common import (
     sha,
 )
 from .prepare import ensure_fonts
+from .turns import ALL, clip_turns
 from .words import align_best, spoken, windows
 
 # 図形のつなぎ(assets/transition.html)。join / in / out の type に書ける
@@ -129,6 +130,27 @@ def crop_filter(crop, width, height):
     if w / h < 16 / 9:
         return f"crop={crop},scale=-2:{height}:flags=lanczos:{RGB_IN},pad={width}:{height}:(ow-iw)/2:0:white"
     return f"crop={crop},scale={width}:-2:flags=lanczos:{RGB_IN},pad={width}:{height}:0:(oh-ih)/2:white"
+
+
+def switch(src, name, turns, screens, fps):
+    """turns のとおりに画面を切り替えるフィルタと、その出力のラベル。screens は {話者: 画面を作るフィルタ}。
+    映像だけを、コマの番号で分けてつなぐ。全部の画面を作って overlay で重ねると、見せないコマまで拡大するので、
+    4 領域で follow なしの 2.5 倍の時間がかかった"""
+    first = [round((start - turns[0][0]) * fps) for start, *_ in turns]
+    ends = [*(f":end_frame={n}" for n in first[1:]), ""]
+    # start_time=0: 録画の最初のコマは 0 秒ちょうどに来ないことがあり、詰めて数えると映像が音より 1 コマ早くなる
+    fc = [
+        f"[{src}]fps={fps}:start_time=0,split={len(turns)}"
+        + "".join(f"[{name}s{k}]" for k in range(len(turns)))
+    ]
+    fc += [
+        f"[{name}s{k}]trim=start_frame={first[k]}{ends[k]},setpts=PTS-STARTPTS,{screens[who]},setsar=1[{name}w{k}]"
+        for k, (*_, who) in enumerate(turns)
+    ]
+    fc.append(
+        "".join(f"[{name}w{k}]" for k in range(len(turns))) + f"concat=n={len(turns)}[{name}]"
+    )
+    return fc, name
 
 
 def enc(ep):
@@ -332,6 +354,14 @@ def edges(ep, layer, specs, duration, size):
 
 def topic_time(start, off, speed, at):
     return off + (float(at) - start) / speed
+
+
+def switches(ep, topic):
+    """follow のある clip ごとの、映す人の並び [(話題の中の秒, 録画の秒, 話者), ...]。先頭は clip の頭"""
+    return [
+        [(topic_time(start, off, speed, at), at, who) for at, _, who in clip_turns(ep, clip)]
+        for clip, start, off, _, speed in (timeline(topic) if topic.get("clips") else [])
+    ]
 
 
 def spoken_at(ep, topic, field, at):
@@ -577,6 +607,10 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     ]
     if ep.karaoke:
         key = sha(key, sung, karaoke_colors(ep))
+    followed = [clip_turns(ep, c) for c in clips]
+    areas = {who: ep.cfg["speakers"][who] for turns in followed for *_, who in turns if who != ALL}
+    if any(followed):
+        key = sha(key, followed, areas)
     out = seg / f"t{ch}{t}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
@@ -590,7 +624,11 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         crop = c.get("crop") or crop_ch or "full"
         inputs += ["-ss", f"{a:.3f}", "-t", f"{d * speed:.3f}", "-i", v]
         fx = clip_fx(topic, c)
-        vf = [crop_filter(crop, *ep.clip_size)]
+        src, vf = f"{i}:v", [crop_filter(crop, *ep.clip_size)]
+        if followed[i]:
+            screens = {who: crop_filter(area, *ep.clip_size) for who, area in areas.items()}
+            parts, src = switch(src, f"f{i}", followed[i], {**screens, ALL: vf.pop()}, ep.fps)
+            fc.extend(parts)
         af = f"[{i}:a]aresample=48000,{clean}"
         if speed != 1:
             vf.append(f"setpts=(PTS-STARTPTS)/{speed}")
@@ -613,7 +651,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         if overlap:
             vf.extend(["format=gbrp", "setpts=PTS-STARTPTS", f"fps={ep.fps}", f"settb=1/{ep.fps}"])
             af += f",apad,atrim=duration={d},asetpts=N/SR/TB"
-        fc.extend([f"[{i}:v]" + ",".join(vf) + f"[v{i}]", af + f"[a{i}]"])
+        fc.extend([f"[{src}]" + ",".join(vf) + f"[v{i}]", af + f"[a{i}]"])
         end = off + d
         limit = min(end - 0.03, rows[i + 1][2]) if i + 1 < n else end - 0.03
         for (s, e2, text), chunks in zip(c.get("subs") or [], sung[i], strict=True):
