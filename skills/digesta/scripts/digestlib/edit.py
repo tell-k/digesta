@@ -15,6 +15,7 @@ from .common import (
     TAG,
     TOPIC_TITLE_POS,
     TOYUV,
+    ass_sec,
     ass_ts,
     die,
     dur_of,
@@ -24,6 +25,7 @@ from .common import (
     sha,
 )
 from .prepare import ensure_fonts
+from .words import align_best, windows
 
 # 図形のつなぎ(assets/transition.html)。join / in / out の type に書ける
 GRAPHIC = (
@@ -487,6 +489,33 @@ def render_overlay(ep, browser, item, force):
     return fd
 
 
+def karaoke_colors(ep):
+    """karaoke の字幕の (話した後の色, 話す前の色)。録画の上では、スタイルの accent は暗くて沈むので黄を使う"""
+    if ep.wide:
+        return (0xFF, 0xE1, 0x3C), (0xFF, 0xFF, 0xFF)
+    return tuple(bytes.fromhex(ep.style.get("accent", "#215496")[1:])), (0x76, 0x76, 0x76)
+
+
+def karaoke_text(chunks, lo, hi, colors):
+    """話した所まで色が変わる字幕の文。chunks は (文字のかたまり, 始まり, 終わり)、lo〜hi は字幕が出ている間(どれも話題の中の秒)。
+    最後の語が hi より後に終わるときは、越える長さの分だけ手前から詰めて、字幕が消えるまでに色が変わり切るようにする"""
+    last = chunks[-1][2]
+
+    def cs(t):
+        # Dialogue に書く時刻と同じ丸め方にそろえる
+        return round(ass_sec(ass_ts(max(lo, min(t, (t + 2 * hi - last) / 2, hi)))) * 100)
+
+    (r1, g1, b1), (r2, g2, b2) = colors
+    text = f"{{\\1c&H{b1:02X}{g1:02X}{r1:02X}&\\2c&H{b2:02X}{g2:02X}{r2:02X}&}}"
+    at = cs(lo)
+    for chunk, a, b in chunks:
+        if cs(a) > at:
+            text += f"{{\\k{cs(a) - at}}}"
+        at = cs(b)
+        text += f"{{\\kf{at - cs(a)}}}{chunk}"
+    return text
+
+
 def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     crop_ch = e["chapters"][ch - 1].get("crop")
     clips = topic.get("clips") or []
@@ -520,6 +549,14 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     ]
     if options or specs or luts:
         key = sha(key, options, specs, *luts)
+    wins = windows(ep.work) if ep.karaoke else []
+    # 字幕ごとの語の時刻。光らせない字幕は None
+    sung = [
+        [align_best(str(text), wins, float(s), float(e2)) for s, e2, text in c.get("subs") or []]
+        for c in clips
+    ]
+    if ep.karaoke:
+        key = sha(key, sung, karaoke_colors(ep))
     out = seg / f"t{ch}{t}.mkv"
     if not force and fresh(out, key):
         return dur_of(out), False
@@ -559,13 +596,19 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
         fc.extend([f"[{i}:v]" + ",".join(vf) + f"[v{i}]", af + f"[a{i}]"])
         end = off + d
         limit = min(end - 0.03, rows[i + 1][2]) if i + 1 < n else end - 0.03
-        for s, e2, text in c.get("subs") or []:
+        for (s, e2, text), chunks in zip(c.get("subs") or [], sung[i], strict=True):
             s2, e3 = (
                 max(off, topic_time(a, off, speed, s)),
                 min(limit, topic_time(a, off, speed, e2)),
             )
             if e3 <= s2:
                 continue
+            if chunks:
+                moved = [
+                    (x, topic_time(a, off, speed, begin), topic_time(a, off, speed, until))
+                    for x, begin, until in chunks
+                ]
+                text = karaoke_text(moved, s2, e3, karaoke_colors(ep))
             ass += f"Dialogue: 0,{ass_ts(s2)},{ass_ts(e3)},{style},,0,0,0,,{{\\pos(960,972)}}{str(text).replace(chr(10), chr(92) + 'N')}\n"
     if ep.wide and TOPIC_TITLE_POS[ep.cfg["topic_title"]]:
         title = re.sub(r"[{}\\\r\n]", " ", str(topic["title"]))

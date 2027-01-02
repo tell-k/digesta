@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -27,6 +28,7 @@ def ep(tmp_path):
         clip_size=(1280, 720),
         wide=False,
         compact=False,
+        karaoke=False,
         style_dir=root / "style",
         style={"subtitle_font": "Noto Sans JP Bold", "accent": "#ff0000"},
         cfg={"clean_audio": True, "topic_title": "top-left"},
@@ -784,6 +786,71 @@ class TestRenderOverlay:
         )
 
 
+class TestKaraokeColors:
+    @pytest.fixture
+    def target(self):
+        from digestlib.edit import karaoke_colors
+
+        return karaoke_colors
+
+    @pytest.mark.parametrize(
+        ("wide", "expected"),
+        [
+            pytest.param(True, ((255, 225, 60), (255, 255, 255)), id="録画の上は黄と白"),
+            pytest.param(False, ((255, 0, 0), (118, 118, 118)), id="枠付きは accent と灰色"),
+        ],
+    )
+    def test_returns_colors_for_layout(self, target, ep, wide, expected):
+        # arrange
+        ep.wide = wide
+
+        # act
+        actual = target(ep)
+
+        # assert
+        assert actual == expected
+
+
+class TestKaraokeText:
+    @pytest.fixture
+    def target(self):
+        from digestlib.edit import karaoke_text
+
+        return karaoke_text
+
+    @pytest.mark.parametrize(
+        ("chunks", "expected"),
+        [
+            pytest.param(
+                [("表彰", 1.2, 2), ("します", 2.5, 3.9)],
+                "{\\k20}{\\kf80}表彰{\\k50}{\\kf140}します",
+                id="語の間の無音では色を進めない",
+            ),
+            pytest.param(
+                [("あ", 1, 1 + 1 / 3), ("い", 1 + 1 / 3, 1 + 2 / 3), ("う", 1 + 2 / 3, 2)],
+                "{\\kf33}あ{\\kf34}い{\\kf33}う",
+                id="丸めたずれをためない",
+            ),
+            pytest.param(
+                [("あ", 0, 0.5), ("い", 0.5, 1.5)],
+                "{\\kf0}あ{\\kf50}い",
+                id="字幕が出る前に話した分は、初めから色を変えておく",
+            ),
+            pytest.param(
+                [("あ", 1, 2), ("い", 2, 4), ("う", 4, 5)],
+                "{\\kf100}あ{\\kf150}い{\\kf50}う",
+                id="字幕が先に消えるときは、越える長さの分だけ手前から詰める",
+            ),
+        ],
+    )
+    def test_writes_time_of_each_chunk(self, target, chunks, expected):
+        # act
+        actual = target(chunks, 1, 4, ((0x99, 0x46, 0x22), (255, 255, 255)))
+
+        # assert
+        assert actual == "{\\1c&H224699&\\2c&HFFFFFF&}" + expected
+
+
 class TestBuildTopic:
     @pytest.fixture
     def frame(self, ep):
@@ -966,3 +1033,96 @@ class TestBuildTopic:
             ["fps=30", "setsar=1[v0]"],
             "[0:a]aresample=48000,highpass=f=70[a0]",
         )
+
+    @pytest.fixture
+    def words(self, ep):
+        """asr.py windows --asr が書く、語の時刻"""
+
+        def write(items):
+            (ep.work / "win").mkdir(exist_ok=True)
+            (ep.work / "win/10.json").write_text(json.dumps([{"words": items}]), encoding="utf-8")
+
+        write([[10.5, 11, "表彰"], [11.5, 12, "します"], [14, 15, "拍手"]])
+        return write
+
+    def test_colors_subtitles_as_spoken(self, target, ep, frame, ffmpeg, words):
+        # arrange
+        first = [[10, 12, "表彰\nします"], [12.5, 13.5, "(会場が沸く)"]]
+        clips = [
+            {"start": 10, "end": 14, "subs": first},
+            {"start": 13.5, "end": 15, "subs": [[13.5, 15, "拍手"]]},
+        ]
+        topic = {"title": "授与", "clips": clips, "join": {"type": "fade", "d": 0.5}}
+        args = (ep, {"chapters": [{}]}, 1, 0, topic, frame, ep.work / "seg", False)
+        ass = ep.work / "seg/t10.ass"
+        target(*args)
+        from digestlib.common import caption_cues
+
+        cues = caption_cues(ass, 0)
+        ep.karaoke = True
+        ep.style["accent"] = "#994622"
+
+        # act
+        _, built = target(*args)
+
+        # assert
+        color = "{\\pos(960,972)}{\\1c&H224699&\\2c&H767676&}"
+        assert (built, ass.read_text(encoding="utf-8").splitlines(), caption_cues(ass, 0)) == (
+            True,
+            [
+                "[sub]",
+                "Dialogue: 0,0:00:00.00,0:00:02.00,Sub,,0,0,0,,"
+                + color
+                + "{\\k50}{\\kf50}表彰\\N{\\k50}{\\kf50}します",
+                "Dialogue: 0,0:00:02.50,0:00:03.50,Sub,,0,0,0,,{\\pos(960,972)}(会場が沸く)",
+                "Dialogue: 0,0:00:03.50,0:00:04.97,Sub,,0,0,0,," + color + "{\\k50}{\\kf97}拍手",
+            ],
+            cues,
+        )
+
+    def test_keeps_segment_and_key_without_karaoke(self, target, ep, frame, ffmpeg, words):
+        # arrange
+        from digestlib.common import CLEAN, sha
+
+        clips = [{"start": 10, "end": 14, "subs": [[10, 12, "表彰します"]]}]
+        topic = {"title": "授与", "clips": clips}
+        seg = ep.work / "seg"
+
+        # act
+        target(ep, {"chapters": [{}]}, 1, 0, topic, frame, seg, False)
+
+        # assert
+        # karaoke を足す前の鍵の材料
+        key = sha("topic", clips, None, CLEAN, "[sub]\n", "#fffdf7", 30, "framekey", len(b"video"))
+        assert (
+            (seg / "t10.mkv.key").read_text(encoding="utf-8"),
+            (seg / "t10.ass").read_text(encoding="utf-8"),
+        ) == (
+            key,
+            "[sub]\nDialogue: 0,0:00:00.00,0:00:02.00,Sub,,0,0,0,,{\\pos(960,972)}表彰します\n",
+        )
+
+    @pytest.mark.parametrize(
+        ("accent", "begin", "expected"),
+        [("#ff0000", 10.5, False), ("#ff0000", 10.6, True), ("#00ff00", 10.5, True)],
+    )
+    def test_rebuilds_when_word_times_or_colors_change(
+        self, target, ep, frame, ffmpeg, words, monkeypatch, accent, begin, expected
+    ):
+        # arrange
+        from digestlib import edit
+
+        monkeypatch.setattr(edit, "dur_of", lambda p: 4.0)
+        ep.karaoke = True
+        clips = [{"start": 10, "end": 14, "subs": [[10, 12, "表彰します"]]}]
+        topic = {"title": "授与", "clips": clips}
+        args = (ep, {"chapters": [{}]}, 1, 0, topic, frame, ep.work / "seg", False)
+        target(*args)
+        words([[begin, 11, "表彰"], [11.5, 12, "します"], [14, 15, "拍手"]])
+        ep.style["accent"] = accent
+
+        # act
+        _, built = target(*args)
+
+        # assert
+        assert built == expected

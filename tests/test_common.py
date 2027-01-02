@@ -544,6 +544,7 @@ class TestEp:
                 {"compact": True, "layout": "full"},
                 "compact は layout: wide / frame で使う(full で出すカードは full_cards で選ぶ)",
             ),
+            ({"karaoke": 1}, "設定 karaoke は true / false(いまは 1)"),
             ({"size": "640x480"}, "size は 1920x1080 / 1080x1920"),
             ({"size": "1080x1920"}, "縦型は layout: full、ワイプなしで指定する"),
             (

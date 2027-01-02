@@ -466,6 +466,48 @@ class TestCheckTexts:
         )
         assert expected == actual
 
+    @pytest.mark.parametrize(
+        ("karaoke", "expected"),
+        [
+            (False, []),
+            (
+                True,
+                [
+                    (
+                        "cuts.yaml: 1章「授与」に karaoke で光らせられない字幕が 3 件ある"
+                        "(12秒「功績をたたえる…」、15.5秒「拍手…」、41秒「閉会します…」)。"
+                        "語の時刻がなければ asr.py windows <会議> 9-20 40-51 --asr で起こす。"
+                        "話した言葉と違う文(要約など)なら、このままでよい"
+                    )
+                ],
+            ),
+        ],
+    )
+    def test_reports_subtitles_without_word_times(self, target, meeting, karaoke, expected):
+        # arrange
+        first = [[10, 12, "表彰します"], [12, 15, "功績をたたえる"], [15.5, 19, "拍手"]]
+        clips = [
+            {"start": 9.9, "end": 19.5, "subs": first},
+            {"start": 40, "end": 50.1, "subs": [[41, 43, "閉会します"]]},
+        ]
+        ep = meeting(
+            EPISODE,
+            [{"chapter": 1, "topics": [{"title": "授与", "clips": clips}]}],
+            settings={"karaoke": karaoke},
+        )
+        (ep.root / "rec.mp4").write_bytes(b"mp4")
+        (ep.work / "win").mkdir(parents=True)
+        (ep.work / "win/10.json").write_text(
+            '[{"words": [[10, 11, "表彰"], [11, 12, "します"], [12, 15, "ありがとう"]]}]',
+            encoding="utf-8",
+        )
+
+        # act
+        actual = target(ep, narration=False)
+
+        # assert
+        assert actual == ([], expected)
+
     def test_reports_mismatch_of_chapters_and_narration(self, target, meeting):
         # act
         actual = target(meeting({"chapters": []}, [{"chapter": 2}], "## ch1\n章です\n"))
