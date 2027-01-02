@@ -2,11 +2,16 @@
 
 from itertools import pairwise
 
+from .captions import captions
 from .common import crop_fits
 
 Turn = tuple[float, float, str]  # 始まり、終わり、話者。録画の秒で、clip を隙間なく覆う
 
 ALL = "all"  # 引きの画面を表す話者
+AUTO = "speakers"  # follow にこう書くと、字幕の話者名から作る
+# by_captions の決まり(秒)
+JOIN = 1.5  # 発言の間がこれ以内なら、前の人のままにする
+HOLD = 2.0  # これに満たない区間(相づち、短い重なり、短い沈黙)では切り替えない
 
 
 def merged(rows) -> list[Turn]:
@@ -25,11 +30,39 @@ def by_hand(rows, start, end) -> list[Turn]:
     return merged((a, b, who) for (a, who), (b, _) in pairwise(marks) if a < b)
 
 
-def clip_turns(clip) -> list[Turn]:
+def by_captions(rows, start, end, known) -> list[Turn]:
+    """字幕の発言 [(始まり, 終わり, 話者, 文), ...] から作る。known は領域を書いた話者"""
+    spans = [(max(a, start), min(b, end), who) for a, b, who, _ in rows]
+    spans = [x for x in spans if x[0] < x[1]]
+    edges = sorted({start, end, *(t for a, b, _ in spans for t in (a, b))})
+    turns, who = [], ALL
+    for a, b in pairwise(edges):
+        talking = {x for lo, hi, x in spans if lo <= a and b <= hi}
+        if talking:
+            who = talking.pop() if len(talking) == 1 else ALL
+        elif round(b - a, 3) > JOIN:
+            who = ALL
+        turns.append((a, b, who if who in known else ALL))
+    turns = merged(turns)
+    # 短い区間から順にまとめる。前から順だと、相づちで細切れになった長い発言が、丸ごと前の人に含まれてしまう
+    while len(turns) > 1:
+        k = min(range(len(turns)), key=lambda i: turns[i][1] - turns[i][0])
+        a, b, _ = turns[k]
+        if round(b - a, 3) >= HOLD:
+            break
+        turns[k] = (a, b, turns[k - 1 if k else 1][2])
+        turns = merged(turns)
+    return turns
+
+
+def clip_turns(ep, clip) -> list[Turn]:
     """clip の follow から作る。follow がなければ空"""
     if "follow" not in clip:
         return []
-    return by_hand(clip["follow"], float(clip["start"]), float(clip["end"]))
+    start, end = float(clip["start"]), float(clip["end"])
+    if clip["follow"] == AUTO:
+        return by_captions(captions(ep.root) or [], start, end, ep.cfg["speakers"] or {})
+    return by_hand(clip["follow"], start, end)
 
 
 def check_speakers(speakers, size):
@@ -53,22 +86,37 @@ def is_mark(x):
     )
 
 
-def check_follow(clip, speakers):
+def check_follow(ep, clip):
     """clip の follow の (誤り, 注意)"""
     rows, start, end = clip["follow"], float(clip["start"]), float(clip["end"])
-    if not isinstance(rows, list) or not rows or not all(map(is_mark, rows)):
-        return [f"follow は [[秒, 話者], ...] で書く(いまは {rows!r})"], []
-    errs = []
-    unknown = dict.fromkeys(who for _, who in rows if who != ALL and who not in speakers)
-    if unknown:
-        errs.append(f"follow の {'、'.join(unknown)} が digesta.md の speakers にない")
-    if any(b <= a for (a, _), (b, _) in pairwise(rows)):
-        errs.append("follow の時刻が、早い順に並んでいない")
-    if outside := [f"{at:g}" for at, _ in rows if not start <= at < end]:
-        errs.append(f"follow の {'、'.join(outside)} 秒が clip {start:g}-{end:g} の外")
+    speakers = ep.cfg["speakers"] or {}
+    errs, warns = [], []
+    if rows == AUTO:
+        named = [x for x in captions(ep.root) or [] if x[2]]
+        if not speakers:
+            errs.append("follow: speakers には、digesta.md の speakers が要る")
+        if not named:
+            errs.append(
+                "follow: speakers には、話者名の入った字幕(vtt / srt / Teams の docx)が要る"
+            )
+        heard = dict.fromkeys(who for a, b, who, _ in named if a < end and b > start)
+        if unknown := [who for who in heard if who not in speakers]:
+            warns.append(
+                f"話す {'、'.join(unknown)} が digesta.md の speakers にない。その間は引きの画面になる"
+            )
+    elif isinstance(rows, list) and rows and all(map(is_mark, rows)):
+        unknown = dict.fromkeys(who for _, who in rows if who != ALL and who not in speakers)
+        if unknown:
+            errs.append(f"follow の {'、'.join(unknown)} が digesta.md の speakers にない")
+        if any(b <= a for (a, _), (b, _) in pairwise(rows)):
+            errs.append("follow の時刻が、早い順に並んでいない")
+        if outside := [f"{at:g}" for at, _ in rows if not start <= at < end]:
+            errs.append(f"follow の {'、'.join(outside)} 秒が clip {start:g}-{end:g} の外")
+    else:
+        errs.append(f"follow は speakers か [[秒, 話者], ...] で書く(いまは {rows!r})")
     if errs:
         return errs, []
-    n = len(clip_turns(clip)) - 1
+    n = len(clip_turns(ep, clip)) - 1
     if n * 10 > (end - start) * 3:
-        return [], [f"画面が {n} 回切り替わる(目安は 10 秒に 3 回まで)。落ち着かなければ減らす"]
-    return [], []
+        warns.append(f"画面が {n} 回切り替わる(目安は 10 秒に 3 回まで)。落ち着かなければ減らす")
+    return errs, warns

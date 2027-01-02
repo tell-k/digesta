@@ -248,7 +248,7 @@ Edit the source text and run the same command again (or ask the agent in plain l
 - **Recording captions that change color as the words are spoken**
   - Set `karaoke: true` in `digesta.md`, run `video`
 - **Zoom in on whoever is speaking in an interview or online meeting**
-  - Write each person's area under `speakers` in the meeting's `digesta.md`, and the switch times under `follow` of a clip in `digest/cuts.yaml`, run `video`
+  - Write each person's area under `speakers` in the meeting's `digesta.md`, and `follow: speakers` in a clip of `digest/cuts.yaml`, run `video`. If the captions have no speaker names, list the switch times and names under `follow` instead
 - **Voice, BGM on/off or volume, minutes format**
   - Edit the settings in the meeting or project `digesta.md`, run `video` / `minutes`
 - **Style (hand-drawn ↔ business)**
@@ -352,7 +352,7 @@ digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
     │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
-    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / turns / shorts)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / captions / turns / shorts)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
     │   ├── faces.py             Face and scene-cut detection (for vertical shorts)
     │   └── usage.py             Token usage report for a session (Claude Code only)

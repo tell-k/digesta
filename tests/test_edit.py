@@ -518,7 +518,7 @@ class TestSwitches:
 
         return switches
 
-    def test_places_people_on_topic_time(self, target):
+    def test_places_people_on_topic_time(self, target, ep):
         # arrange
         clips = [
             {"start": 0, "end": 10},
@@ -526,14 +526,14 @@ class TestSwitches:
         ]
 
         # act
-        actual = target({"clips": clips})
+        actual = target(ep, {"clips": clips})
 
         # assert
         assert actual == [[], [(10, 20, "山田"), (12, 24, "佐藤")]]
 
-    def test_returns_nothing_for_slide(self, target):
+    def test_returns_nothing_for_slide(self, target, ep):
         # act
-        actual = target({"slide": {}})
+        actual = target(ep, {"slide": {}})
 
         # assert
         assert actual == []
@@ -1288,6 +1288,35 @@ class TestBuildTopic:
 
         # act
         _, built = build(at)
+
+        # assert
+        assert built == expected
+
+    @pytest.mark.parametrize(
+        ("caption", "expected"),
+        [
+            pytest.param("00:00:11.000 --> 00:00:16.000\n山田: 直した文", False, id="文だけ"),
+            pytest.param("00:00:12.500 --> 00:00:16.000\n山田: 文", True, id="話し始める時刻"),
+        ],
+    )
+    def test_rebuilds_when_speaker_changes_in_captions(
+        self, target, ep, frame, ffmpeg, monkeypatch, caption, expected
+    ):
+        # arrange
+        from digestlib import edit
+
+        monkeypatch.setattr(edit, "dur_of", lambda p: 8.0)
+        ep.root = ep.digest.parent
+        ep.cfg["speakers"] = {"山田": "640:360:0:180"}
+        topic = {"title": "対談", "clips": [{"start": 8, "end": 16, "follow": "speakers"}]}
+        args = (ep, {"chapters": [{}]}, 1, 0, topic, frame, ep.work / "seg", False)
+        srt = ep.root / "rec.srt"
+        srt.write_text("00:00:11.000 --> 00:00:16.000\n山田: 文", encoding="utf-8")
+        target(*args)
+        srt.write_text(caption, encoding="utf-8")
+
+        # act
+        _, built = target(*args)
 
         # assert
         assert built == expected

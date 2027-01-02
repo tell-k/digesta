@@ -246,7 +246,7 @@ GEMINI_API_KEY=ここにキー
 - **録画の字幕を、話した所まで色を変える**
   - `digesta.md` に `karaoke: true` を書いて `video`
 - **対談やオンライン会議で、話している人に画面を寄せる**
-  - 会議の `digesta.md` の `speakers` にそれぞれが映る領域を、`digest/cuts.yaml` の clip の `follow` に切り替える時刻と人を書いて `video`
+  - 会議の `digesta.md` の `speakers` にそれぞれが映る領域を、`digest/cuts.yaml` の clip に `follow: speakers` を書いて `video`。字幕に話者名がなければ、`follow` に切り替える時刻と人を書く
 - **声、BGM の有無や音量、議事録の形式**
   - 会議かプロジェクトの `digesta.md` の設定を直して `video` / `minutes`
 - **スタイル(手描き風 ↔ ビジネス)**
@@ -350,7 +350,7 @@ digesta/
     ├── SKILL.md                 エージェントが読む手順
     ├── scripts/
     │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
-    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / turns / shorts)
+    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / captions / turns / shorts)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
     │   ├── faces.py             顔の位置と場面の切り替わりの検出(縦型のショート動画用)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)

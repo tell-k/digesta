@@ -356,10 +356,10 @@ def topic_time(start, off, speed, at):
     return off + (float(at) - start) / speed
 
 
-def switches(topic):
+def switches(ep, topic):
     """follow のある clip ごとの、映す人の並び [(話題の中の秒, 録画の秒, 話者), ...]。先頭は clip の頭"""
     return [
-        [(topic_time(start, off, speed, at), at, who) for at, _, who in clip_turns(clip)]
+        [(topic_time(start, off, speed, at), at, who) for at, _, who in clip_turns(ep, clip)]
         for clip, start, off, _, speed in (timeline(topic) if topic.get("clips") else [])
     ]
 
@@ -607,7 +607,7 @@ def build_topic(ep, e, ch, t, topic, frame, seg, force, browser=None):
     ]
     if ep.karaoke:
         key = sha(key, sung, karaoke_colors(ep))
-    followed = [clip_turns(c) for c in clips]
+    followed = [clip_turns(ep, c) for c in clips]
     areas = {who: ep.cfg["speakers"][who] for turns in followed for *_, who in turns if who != ALL}
     if any(followed):
         key = sha(key, followed, areas)

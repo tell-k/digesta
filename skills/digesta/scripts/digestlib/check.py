@@ -78,7 +78,7 @@ def cmd_frames(ep, a):
         # 画面が切り替わった直後。終わりぎわの切り替えは、抜けるコマがないので除く
         times += [
             pos + 0.1
-            for rows in switches(topics.get(n, {}))
+            for rows in switches(ep, topics.get(n, {}))
             for pos, *_ in rows[1:]
             if pos + 0.2 < d
         ]
@@ -746,7 +746,7 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
             warns.append(
                 f"cuts.yaml: {i}章の切り抜きがない({'章が動画に出ない' if ep.compact else 'カードだけの章になる'})"
             )
-    speakers = ep.cfg["speakers"] or {}
+    speakers = ep.cfg["speakers"]
     if speakers and (video := ep.media(VIDEO_EXT, required=False)):
         errs += [f"digesta.md: {x}" for x in check_speakers(speakers, frame_size(video))]
     wins = windows(ep.work) if ep.karaoke else []
@@ -901,7 +901,7 @@ def check_texts(ep, narration=True) -> tuple[list, list]:
                         f"cuts.yaml: {n}章「{t.get('title')}」の clip {a0}-{b0} は end が start 以下"
                     )
                 if "follow" in cl:
-                    fe, fw = check_follow(cl, speakers)
+                    fe, fw = check_follow(ep, cl)
                     errs += [f"cuts.yaml: {n}章「{t.get('title')}」の {x}" for x in fe]
                     warns += [
                         f"cuts.yaml: {n}章「{t.get('title')}」の clip {a0}-{b0} で{x}" for x in fw
@@ -1026,7 +1026,7 @@ def cmd_plan(ep, a):
             add(f"t{n}{t}", d)
             rows += [
                 f"  {ts(top + pos):>8}    録画 {at:g} 秒から {who}"
-                for turns in switches(topic)
+                for turns in switches(ep, topic)
                 for pos, at, who in turns
             ]
             talk += d
