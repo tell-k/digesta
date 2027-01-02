@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml>=6", "playwright>=1.48", "pillow>=10", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0", "imageio-ffmpeg>=0.6"]
+# dependencies = ["pyyaml>=6", "playwright>=1.48", "pillow>=10", "numpy>=1.26", "fonttools>=4.47", "python-pptx>=1.0", "imageio-ffmpeg>=0.6", "budoux>=0.7"]
 # ///
 """会議の録画と文字起こしから、議事録・グラレコ画像・ダイジェスト動画を作るビルドツール。
 
@@ -21,6 +21,7 @@ usage: uv run digest.py <command> <会議のディレクトリ> [options]
   narration  digest/narration.md から音声を合成する                  [--only 名前,名前] [--force]
   bgm        BGM を生成する                                          [--force]
   video      動画を作る(変わった部分だけ作り直す)                      [--force] [--no-bgm]
+  short      digest/shorts.yaml から、録画の縦型ショート動画を output/ に作る  [名前 ...] [--force]
   voices     声のサンプルを作る                                      声の名前 ...
   chars      digest/chars.yaml のキャラクター画像を Gemini で生成する     [--only 名前,名前] [--force]
   wipe       設定 wipe のキャラクター(右下のワイプでナレーションを喋る)の画像を Gemini で作り、口と目の差分を組み立てる  [--force]
@@ -48,6 +49,7 @@ from digestlib.deck import cmd_deck
 from digestlib.image import cmd_image
 from digestlib.narration import ENV_DIRS, cmd_narration, cmd_voices
 from digestlib.prepare import cmd_crop, cmd_grid, cmd_init, cmd_minutes, cmd_sheet
+from digestlib.shorts import cmd_short
 from digestlib.story import cmd_storyboard
 from digestlib.video import cmd_status, cmd_video
 
@@ -72,6 +74,7 @@ def main():
         "narration": cmd_narration,
         "bgm": cmd_bgm,
         "video": cmd_video,
+        "short": cmd_short,
         "voices": cmd_voices,
         "chars": cmd_chars,
         "wipe": cmd_wipe,

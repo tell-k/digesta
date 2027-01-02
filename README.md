@@ -11,6 +11,7 @@ An [Agent Skill](https://agentskills.io/) that turns a meeting or study-session 
 - **Digest video**: a few minutes of clips in the speakers' own voices, with subtitles, narrated title/recap cards, and background music
   - mp4 (`<name>_digest.mp4`, 1920x1080)
   - Subtitles as SRT / VTT next to the mp4 (`<name>_digest.srt`, `.vtt`), with the same text and timing as the burned-in subtitles, for uploading to YouTube and the like
+- **Vertical shorts** (on request): a scene from the recording as a 1080x1920 video, with the slide above the speaker and captions that change color as the words are spoken (`<name>_short_<scene>.mp4`)
 - **Slide deck** (on request): a handout with the summary, the evidence for each point, and decisions and action items
   - A pptx whose text, tables and shapes stay editable in PowerPoint, plus a PDF (`<name>_deck.pptx`, `.pdf`)
 
@@ -220,6 +221,7 @@ Without a video recording:
     │   ├── cuts.yaml          Video cut list and subtitles                       ← edited by people
     │   ├── narration.md       Narration script                                   ← edited by people
     │   ├── deck.yaml          Content of the slide deck (on request)             ← edited by people
+    │   ├── shorts.yaml        Content of the vertical shorts (on request)        ← edited by people
     │   ├── lib/               Rendering library (generated; do not edit)
     │   └── work/              Intermediate files and caches (safe to delete)
     └── output/                Deliverables
@@ -346,8 +348,8 @@ digesta/
 └── skills/digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
-    │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck)
-    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video)
+    │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / shorts)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
     │   └── usage.py             Token usage report for a session (Claude Code only)
     ├── references/
@@ -360,6 +362,7 @@ digesta/
     │   ├── video-guide.md       How to make the digest video
     │   ├── storyline.md         Planning slides: headline statements, choosing diagrams, the storyboard
     │   ├── slides.md            Slides and diagrams for topics without a recording; full-screen layout
+    │   ├── shorts.md            How to make vertical short videos
     │   ├── deck-guide.md        How to make the handout deck (pptx / PDF)
     │   ├── effects.md           Telops and lower thirds, transitions and effects, the wipe
     │   └── audio-internals.md   Audio timestamps and playback on sharing services
