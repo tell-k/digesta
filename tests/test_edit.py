@@ -523,6 +523,40 @@ class TestOverlays:
             [],
         )
 
+    @pytest.fixture
+    def words(self, ep):
+        """asr.py windows --asr が書く、語の時刻"""
+        (ep.work / "win").mkdir()
+        items = [[21, 22, "150"], [22, 23, "万人"], [25, 26, "拍手"], [28, 29, "拍手"]]
+        text = json.dumps([{"words": items}])
+        (ep.work / "win/20.json").write_text(text, encoding="utf-8")
+
+    def test_places_item_when_word_is_spoken(self, target, ep, words):
+        # arrange
+        topic = {"clips": CLIPS, "telop": [{"text": "増加", "at": "150万人", "end": 24}]}
+
+        # act
+        actual = list(target(ep, topic, []))
+
+        # assert
+        item = {"text": "増加", "at": 21, "end": 24, "kind": "telop", "d": 3.0, "style": "impact"}
+        assert actual == [(11.0, 3.0, item)]
+
+    @pytest.mark.parametrize(
+        ("at", "expected"),
+        [
+            ("乾杯", "telop の at「乾杯」が、clips の語の時刻に見つからない"),
+            ("拍手", "telop の at「拍手」を 2 回言っている(25秒、28秒)"),
+        ],
+    )
+    def test_rejects_word_without_single_time(self, target, ep, words, at, expected):
+        # act
+        with pytest.raises(ValueError) as e:
+            list(target(ep, {"clips": CLIPS, "telop": [{"text": "a", "at": at}]}, []))
+
+        # assert
+        assert str(e.value).split("。")[0] == expected
+
     def test_warns_long_and_overlapping_telop(self, target, ep):
         # arrange
         long = "あ" * 17

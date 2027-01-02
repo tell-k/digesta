@@ -152,3 +152,33 @@ class TestAlignBest:
 
         # assert
         assert actual is None
+
+
+class TestSpoken:
+    @pytest.fixture
+    def target(self):
+        from digestlib.words import spoken
+
+        return spoken
+
+    @pytest.mark.parametrize(
+        ("phrase", "expected"),
+        [
+            pytest.param("１５０万人", [11.0], id="語をまたぐ言葉と全角の数字"),
+            pytest.param("増え", [12.0, 31.0], id="2 回言った言葉"),
+            pytest.param("会場", [], id="clips の外で言った言葉"),
+            pytest.param("拍手", [], id="言っていない言葉"),
+            pytest.param("!?", [], id="読む文字がない"),
+        ],
+    )
+    def test_returns_when_phrase_starts_in_clips(self, target, phrase, expected):
+        # arrange
+        first = [(10, 11, "就業者は"), (11, 11.5, "150"), (11.5, 12, "万人"), (12, 13, "増えた")]
+        again = [(11.1, 11.5, "150"), (11.5, 12, "万人"), (20, 21, "会場"), (31, 32, "増える")]
+        clips = [{"start": 10, "end": 14}, {"start": 30, "end": 34}]
+
+        # act
+        actual = target(phrase, [first, again], clips)
+
+        # assert
+        assert actual == expected
