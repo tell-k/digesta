@@ -54,6 +54,181 @@ from .slides import (
 )
 
 
+def join_voice(ep, seg, order):
+    """区切りの音を 1 本の WAV につなぐ。(WAV, 全体の秒, 区切りごとのフレーム数, 字幕) を返す"""
+    # 音声は、区切りごとに「時刻を捨ててサンプルの並びどおりに読み、映像の長さちょうどに切りそろえて」から
+    # 1 本の WAV につなぐ。loudnorm は先読みのために冒頭約 3 秒のパケット時刻を乱し(0.019 秒間隔で詰め込み、
+    # その後 2.3 秒飛ぶ)、サンプルも映像より数十 ms 短くなる。サンプルの並びは正しいので手元のプレーヤーは
+    # 平気だが、時刻を信じる側(Google ドライブ等の再エンコード、aresample=async)は声を捨てて無音を埋める
+    # (2026-10 に発生)。時刻を「そろえる」のではなく「付け直す」こと。
+    fps = float(ep.fps)
+    ins, fc, total, frames, cues = [], [], 0.0, [], []
+    for i, n in enumerate(order):
+        fr = int(
+            subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v",
+                    "-count_packets",
+                    "-show_entries",
+                    "stream=nb_read_packets",
+                    "-of",
+                    "csv=p=0",
+                    str(seg / f"{n}.mkv"),
+                ]
+            )
+            .split()[0]
+            .strip(b",")
+        )
+        cues += caption_cues(
+            seg / f"{n}.ass", total
+        )  # 区切りの開始時刻はフレーム数から出す(完成動画の時刻と合わせるため)
+        ns = round(fr * 48000 / fps)
+        total += fr / fps
+        frames.append(fr)
+        ins += ["-i", seg / f"{n}.mkv"]
+        fc.append(
+            f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,asettb=1/48000,asetpts=N,apad=whole_len={ns},atrim=end_sample={ns},asetpts=N[a{i}]"
+        )
+    fc.append("".join(f"[a{i}]" for i in range(len(order))) + f"concat=n={len(order)}:v=0:a=1[a]")
+    voice = ep.work / "voice.wav"
+    run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            *ins,
+            "-filter_complex",
+            ";".join(fc),
+            "-map",
+            "[a]",
+            "-c:a",
+            "pcm_s16le",
+            voice,
+        ]
+    )
+    return voice, total, frames, cues
+
+
+def encode(ep, seg, order, mix, graph, vmap, total, out):
+    """区切りの映像を順につなぎ、mix の入力と graph の音 [a] を合わせて out に書き出す"""
+    mix += ["-filter_complex", ";".join(graph), "-map", vmap, "-map", "[a]"]
+    (seg / "list.txt").write_text("".join(f"file '{n}.mkv'\n" for n in order), encoding="utf-8")
+    run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            seg / "list.txt",
+            *mix,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            *TAG,
+            "-r",
+            ep.fps,
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-ar",
+            "48000",
+            "-t",
+            f"{total:.3f}",
+            "-movflags",
+            "+faststart",
+            out,
+        ]
+    )
+
+
+def check_audio(tmp, total):
+    """配布先(時刻を信じる再エンコード)で声が消えない音になっているかを調べ、だめなら止める"""
+    # 検査: 音声パケットの時刻が連続か(末尾の 1 個以外はすべて 1024 サンプル間隔のはず)
+    pk = run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "packet=pts",
+            "-of",
+            "csv=p=0",
+            tmp,
+        ],
+        check=False,
+    ).stdout.split()
+    pts = [int(x.strip(",")) for x in pk if x.strip(",").lstrip("-").isdigit()]
+    bad = sum(1 for x, y in itertools.pairwise(pts) if y - x != 1024)
+    if bad:
+        sys.exit(
+            f"音声パケットの時刻が不連続です({bad} か所)。このまま配ると Google ドライブ等のプレビューで音が崩れます: {tmp}"
+        )
+
+    # 検査: 区切りを順に並べた音(時刻を無視)と、完成動画の音の長さが合うか。声が捨てられていれば合わない
+    def pcm(extra):
+        """完成動画の音を、8kHz モノラルの s16le のバイト列で返す"""
+        return subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                str(tmp),
+                "-vn",
+                *extra,
+                "-ac",
+                "1",
+                "-ar",
+                "8000",
+                "-f",
+                "s16le",
+                "-",
+            ],
+            capture_output=True,
+            check=False,
+        ).stdout
+
+    raw = pcm([])
+    got = len(raw) // 2 / 8000
+    if abs(total - got) > 0.1:
+        sys.exit(
+            f"完成動画の音の長さ({got:.2f}s)が映像の長さ({total:.2f}s)と合いません。結合で音が欠けたかずれています: {tmp}"
+        )
+
+    # 検査: 時刻どおりに組み直しても音量の並びが変わらないか(時刻を信じる配布先での聞こえ方の模擬)
+    def prof(r):
+        import array
+
+        x = array.array("h", r[: len(r) // 2 * 2])
+        h = 2000
+        return [sum(abs(v) for v in x[k : k + h]) / h for k in range(0, len(x) - h + 1, h)]
+
+    p0, p1 = prof(raw), prof(pcm(["-af", "aresample=async=1:first_pts=0"]))
+    lost = sum(1 for u, v in zip(p0, p1) if u > 300 and v < u * 0.3)
+    if lost or abs(len(p0) - len(p1)) > 4:
+        sys.exit(
+            f"時刻どおりに再生すると音が欠けます({lost * 0.25:.1f} 秒分)。Google ドライブ等のプレビューで声が消えます: {tmp}"
+        )
+
+
 def cmd_video(ep, a):
     ep.need_digest()
     ensure_libass()
@@ -300,68 +475,14 @@ def cmd_video(ep, a):
         p.stop()
 
     # 結合
-    (seg / "list.txt").write_text("".join(f"file '{n}.mkv'\n" for n in order), encoding="utf-8")
     total, lines = 0.0, []
     for n in order:
         d = dur_of(seg / f"{n}.mkv")
         lines.append(f"  {ts(total):>8}  {n} ({d:.1f}s)")
         total += d
     bgm = None if a.no_bgm else cmd_bgm(ep, a, need=total)
-    # 音声は、区切りごとに「時刻を捨ててサンプルの並びどおりに読み、映像の長さちょうどに切りそろえて」から
-    # 1 本の WAV につなぐ。loudnorm は先読みのために冒頭約 3 秒のパケット時刻を乱し(0.019 秒間隔で詰め込み、
-    # その後 2.3 秒飛ぶ)、サンプルも映像より数十 ms 短くなる。サンプルの並びは正しいので手元のプレーヤーは
-    # 平気だが、時刻を信じる側(Google ドライブ等の再エンコード、aresample=async)は声を捨てて無音を埋める
-    # (2026-10 に発生)。時刻を「そろえる」のではなく「付け直す」こと。
-    fps = float(ep.fps)
-    ins, fc, total, segs, cues = [], [], 0.0, [], []
-    for i, n in enumerate(order):
-        fr = int(
-            subprocess.check_output(
-                [
-                    "ffprobe",
-                    "-v",
-                    "error",
-                    "-select_streams",
-                    "v",
-                    "-count_packets",
-                    "-show_entries",
-                    "stream=nb_read_packets",
-                    "-of",
-                    "csv=p=0",
-                    str(seg / f"{n}.mkv"),
-                ]
-            )
-            .split()[0]
-            .strip(b",")
-        )
-        cues += caption_cues(
-            seg / f"{n}.ass", total
-        )  # 区切りの開始時刻はフレーム数から出す(完成動画の時刻と合わせるため)
-        ns = round(fr * 48000 / fps)
-        total += fr / fps
-        segs.append((n, fr, *talk[n][:2]))
-        ins += ["-i", seg / f"{n}.mkv"]
-        fc.append(
-            f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,asettb=1/48000,asetpts=N,apad=whole_len={ns},atrim=end_sample={ns},asetpts=N[a{i}]"
-        )
-    fc.append("".join(f"[a{i}]" for i in range(len(order))) + f"concat=n={len(order)}:v=0:a=1[a]")
-    voice = ep.work / "voice.wav"
-    run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            *ins,
-            "-filter_complex",
-            ";".join(fc),
-            "-map",
-            "[a]",
-            "-c:a",
-            "pcm_s16le",
-            voice,
-        ]
-    )
+    voice, total, frames, cues = join_voice(ep, seg, order)
+    segs = [(n, fr, *talk[n][:2]) for n, fr in zip(order, frames, strict=True)]
     END = "asettb=1/48000,asetpts=N"
     mix, graph = ["-i", voice], [f"[1:a]{END}[a]"]
     if bgm:
@@ -398,113 +519,9 @@ def cmd_video(ep, a):
             f"[0:v]scale={RGB_IN}[bv];[{wi}:v]format=rgba[wp];[bv][wp]overlay=x='{wx}':y='{wy}':eval=frame:format=gbrp:eof_action=pass,{TOYUV}[v]"
         )
         vmap = "[v]"
-    mix += ["-filter_complex", ";".join(graph), "-map", vmap, "-map", "[a]"]
     tmp = ep.work / "digest.mp4"
-    run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            seg / "list.txt",
-            *mix,
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p",
-            *TAG,
-            "-r",
-            ep.fps,
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
-            "-ar",
-            "48000",
-            "-t",
-            f"{total:.3f}",
-            "-movflags",
-            "+faststart",
-            tmp,
-        ]
-    )
-    # 検査: 音声パケットの時刻が連続か(末尾の 1 個以外はすべて 1024 サンプル間隔のはず)
-    pk = run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "a",
-            "-show_entries",
-            "packet=pts",
-            "-of",
-            "csv=p=0",
-            tmp,
-        ],
-        check=False,
-    ).stdout.split()
-    pts = [int(x.strip(",")) for x in pk if x.strip(",").lstrip("-").isdigit()]
-    bad = sum(1 for x, y in itertools.pairwise(pts) if y - x != 1024)
-    if bad:
-        sys.exit(
-            f"音声パケットの時刻が不連続です({bad} か所)。このまま配ると Google ドライブ等のプレビューで音が崩れます: {tmp}"
-        )
-
-    # 検査: 区切りを順に並べた音(時刻を無視)と、完成動画の音の長さが合うか。声が捨てられていれば合わない
-    def pcm(extra):
-        """完成動画の音を、8kHz モノラルの s16le のバイト列で返す"""
-        return subprocess.run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-i",
-                str(tmp),
-                "-vn",
-                *extra,
-                "-ac",
-                "1",
-                "-ar",
-                "8000",
-                "-f",
-                "s16le",
-                "-",
-            ],
-            capture_output=True,
-            check=False,
-        ).stdout
-
-    raw = pcm([])
-    got = len(raw) // 2 / 8000
-    if abs(total - got) > 0.1:
-        sys.exit(
-            f"完成動画の音の長さ({got:.2f}s)が映像の長さ({total:.2f}s)と合いません。結合で音が欠けたかずれています: {tmp}"
-        )
-
-    # 検査: 時刻どおりに組み直しても音量の並びが変わらないか(時刻を信じる配布先での聞こえ方の模擬)
-    def prof(r):
-        import array
-
-        x = array.array("h", r[: len(r) // 2 * 2])
-        h = 2000
-        return [sum(abs(v) for v in x[k : k + h]) / h for k in range(0, len(x) - h + 1, h)]
-
-    p0, p1 = prof(raw), prof(pcm(["-af", "aresample=async=1:first_pts=0"]))
-    lost = sum(1 for u, v in zip(p0, p1) if u > 300 and v < u * 0.3)
-    if lost or abs(len(p0) - len(p1)) > 4:
-        sys.exit(
-            f"時刻どおりに再生すると音が欠けます({lost * 0.25:.1f} 秒分)。Google ドライブ等のプレビューで声が消えます: {tmp}"
-        )
+    encode(ep, seg, order, mix, graph, vmap, total, tmp)
+    check_audio(tmp, total)
     ep.out.mkdir(exist_ok=True)
     shutil.copy(tmp, ep.movie)
     write_captions(ep.movie, cues)  # 焼き込んだ字幕と同じ文と時刻
