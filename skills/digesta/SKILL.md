@@ -1,6 +1,6 @@
 ---
 name: digesta
-description: 会議・勉強会・カンファレンス・式典・議会・結婚式・イベントの録画と文字起こし(録画がなければメモだけでもよい)があるフォルダから、議事録(Markdown / docx)、グラフィックレコーディング画像、ナレーション付きのダイジェスト動画、配布用のスライド資料(pptx / PDF)を作る、または作り直す。「この会議の議事録を作って」「tech-lunch/012 のグラレコとダイジェストを作って」「この表彰式の録画を3分にまとめて」「議事録を docx でも出して」「この会議の報告スライドを pptx で作って」「画像だけ作り直して」「ナレーションを直したから動画を更新して」「BGM を小さく」「この字幕を直して」「business スタイルで出し直して」のように、録画フォルダをもとにした議事録、グラレコ、ダイジェスト動画、スライド資料、ナレーション原稿、カット表、字幕、スタイルに関わる依頼では、スクリプトを自作せず必ずこの skill を使う。
+description: 会議・勉強会・カンファレンス・式典・議会・結婚式・イベントの録画と文字起こし(録画がなければメモだけでもよい)があるフォルダから、議事録(Markdown / docx)、グラフィックレコーディング画像、ナレーション付きのダイジェスト動画、縦型のショート動画、配布用のスライド資料(pptx / PDF)を作る、または作り直す。「この会議の議事録を作って」「tech-lunch/012 のグラレコとダイジェストを作って」「この表彰式の録画を3分にまとめて」「この場面を縦型のショート動画にして」「議事録を docx でも出して」「この会議の報告スライドを pptx で作って」「画像だけ作り直して」「ナレーションを直したから動画を更新して」「BGM を小さく」「この字幕を直して」「business スタイルで出し直して」のように、録画フォルダをもとにした議事録、グラレコ、ダイジェスト動画、スライド資料、ナレーション原稿、カット表、字幕、スタイルに関わる依頼では、スクリプトを自作せず必ずこの skill を使う。
 argument-hint: "<会議のディレクトリ> [minutes|image|video|deck|all] [--fresh] [直したい内容]"
 ---
 
@@ -52,7 +52,7 @@ argument-hint: "<会議のディレクトリ> [minutes|image|video|deck|all] [--
 
 ```bash
 SK="<この SKILL.md があるフォルダの絶対パス>"   # Claude Code では ${CLAUDE_SKILL_DIR}
-uv run "$SK/scripts/digest.py" <command> <会議> [options]   # init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck
+uv run "$SK/scripts/digest.py" <command> <会議> [options]   # init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short
 uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / show / find / words / full / check-narration / check-video
 ```
 
@@ -90,6 +90,7 @@ uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / sho
    - **議事録の形式だけ変えたい** → `digest.py minutes <会議> --format docx`(または `both`)。
    - **配布用のスライド資料(「スライドにして」「pptx で」「報告資料を作って」)** → `references/deck-guide.md` を読んで `digest/deck.yaml` を書き、`digest.py deck <会議>` で pptx と PDF を作る。議事録がまだなければ先に作る。動画は触らない。
    - **声のサンプル** → `digest.py voices <会議> 声の名前…` を実行し、ファイルの場所を伝える。動画は触らない。
+   - **縦型のショート動画(「ショートにして」「SNS 用に切り抜いて」)** → `references/shorts.md` を読んで `digest/shorts.yaml` を書き、`digest.py short <会議>` で作る。ほかの成果物は触らない。
    - **スタイルを変えたい(「business で」「硬い感じに」「キャラなしで」「カラフルに」「明るめのビジネス風に」)** → `references/styles.md` を読む。pop ならキャラクターの定義(`digest/chars.yaml`)を書いて `digest.py chars` で生成してから、画像と動画を作る。設定の `style` を変え、グラレコはそのスタイル用に書き直す(`grareco.<style>.html`)。動画はカードと枠を撮り直すだけで済む。
 
 途中で確認を挟まず、最後まで作ってから見せる。直しは速いので、先に全体を見てもらうほうが早い。止めるのは、次の「外部送信の確認」と、API キーがない、録画が複数あってどれか特定できない、といった先に進めない場合だけにする。録画がないことは止める理由にならない(動画はスライドで作る)。
@@ -168,6 +169,7 @@ uv run "$SK/scripts/asr.py" <command> <会議> [引数]          # windows / sho
 | `references/storyline.md` | スライドや図解を書く前に。言うことを決める 3 行、言い切りの見出し、図の選び方、絵コンテ |
 | `references/deck-guide.md` | 配布用のスライド資料(pptx / PDF)を作る・直すとき |
 | `references/slides.md` | 録画がない話題をスライドや図解で書くとき、`layout: full`(全画面・縦型)のとき |
+| `references/shorts.md` | 録画の場面を縦型のショート動画にするとき |
 | `references/effects.md` | テロップ・ロワーサード・透過 HTML、つなぎと録画の効果、ワイプを使うとき |
 | `references/audio-internals.md` | `video` が音声の検査で止まったとき、配布先でだけ音がおかしいとき |
 | `references/genres.md` | ジャンルが meeting 以外のとき(章立て・尺・演出の既定) |

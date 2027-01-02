@@ -23,8 +23,8 @@ def windows(work) -> list[list[Word]]:
 
 
 def letters(text):
-    """突き合わせに使う文字。1 文字ずつ NFKC にし(㈱ は「株」、㍻ は「平」「成」になる)、記号と空白を除く"""
-    return [c for x in text for c in unicodedata.normalize("NFKC", x) if c.isalnum()]
+    """突き合わせに使う文字。1 文字ずつ NFKC にし(㈱ は「株」、㍻ は「平」「成」になる)、大文字と小文字をそろえ、記号と空白を除く"""
+    return [c for x in text for c in unicodedata.normalize("NFKC", x).casefold() if c.isalnum()]
 
 
 def collate(text, words, start, end):
@@ -61,11 +61,11 @@ def collate(text, words, start, end):
     return sum(x.size for x in blocks) / max(1, len(own)), cells, times
 
 
-def align(text, words, start, end) -> list[Chunk] | None:
+def align(text, words, start, end, enough=ENOUGH) -> list[Chunk] | None:
     """字幕の文を [(文字のかたまり, 始まり, 終わり)] にする。時刻は元の録画の秒。つなぐと元の文に戻る。
     一致した文字が足りないとき、ASS の指定({...})を含むときは None"""
     rate, cells, times = collate(text, words, start, end)
-    if rate < ENOUGH or re.search("[{}]", text):
+    if rate < enough or re.search("[{}]", text):
         return None
     ends = [*times, (0, end, end)]
     chunks: list[Chunk] = []
@@ -88,10 +88,10 @@ def align(text, words, start, end) -> list[Chunk] | None:
     return chunks
 
 
-def align_best(text, wins, start, end) -> list[Chunk] | None:
+def align_best(text, wins, start, end, enough=ENOUGH) -> list[Chunk] | None:
     """区間ごとの語(windows の結果)のうち、一致の割合が最も高い区間を使って割り当てる"""
     words = max(wins, key=lambda ws: collate(text, ws, start, end)[0], default=[])
-    return align(text, words, start, end)
+    return align(text, words, start, end, enough)
 
 
 def spoken(phrase, wins, clips) -> list[float]:

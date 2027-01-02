@@ -216,6 +216,13 @@ def ass_sec(s):
     return int(h) * 3600 + int(m) * 60 + float(sec)
 
 
+def portrait_head(head):
+    """横型の ASS のヘッダーを、縦型 1080x1920 の座標にする"""
+    return head.replace("PlayResX: 1920", "PlayResX: 1080").replace(
+        "PlayResY: 1080", "PlayResY: 1920"
+    )
+
+
 def caption_cues(ass, offset):
     """区切りの字幕(.ass)を、完成動画の時刻にずらして (開始, 終了, 文) で返す。字幕のない区切りは空"""
     cues = []
@@ -475,9 +482,7 @@ class Ep:
         )
 
         if self.portrait:
-            self.full_ass_head = self.full_ass_head.replace(
-                "PlayResX: 1920", "PlayResX: 1080"
-            ).replace("PlayResY: 1080", "PlayResY: 1920")
+            self.full_ass_head = portrait_head(self.full_ass_head)
 
     def card_on(self, kind):
         """そのカード(opening / chapter / recap / summary / ending / outro)を出すか。summary は compact のときだけ、chapter と recap は compact でないときだけ"""

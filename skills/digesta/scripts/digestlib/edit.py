@@ -51,6 +51,8 @@ GRAPHIC = (
     "doors",
 )
 BAND_AT, BAND_SEC = 0.3, 4.0  # compact の章の帯を出す位置と長さ(秒)
+# 録画の上に出す karaoke の字幕の (話した後の色, 話す前の色)
+KARAOKE_ON_VIDEO = (0xFF, 0xE1, 0x3C), (0xFF, 0xFF, 0xFF)
 # telop / lower_third の組み込みの型(assets/overlay.html)
 TELOP_STYLES = (
     "impact",
@@ -510,7 +512,7 @@ def render_overlay(ep, browser, item, force):
 def karaoke_colors(ep):
     """karaoke の字幕の (話した後の色, 話す前の色)。録画の上では、スタイルの accent は暗くて沈むので黄を使う"""
     if ep.wide:
-        return (0xFF, 0xE1, 0x3C), (0xFF, 0xFF, 0xFF)
+        return KARAOKE_ON_VIDEO
     return tuple(bytes.fromhex(ep.style.get("accent", "#215496")[1:])), (0x76, 0x76, 0x76)
 
 

@@ -23,12 +23,12 @@ jobs:
       - name: 型の検査
         run: >-
           uv run --no-project --with pyright==1.1.414
-          --with pyyaml --with playwright --with pillow --with numpy --with fonttools --with python-pptx --with imageio-ffmpeg
+          --with pyyaml --with playwright --with pillow --with numpy --with fonttools --with python-pptx --with imageio-ffmpeg --with budoux
           --with pykakasi --with faster-whisper
           pyright
       - name: 単体テスト(カバレッジ 100% 未満なら失敗)
         run: >-
           uv run --no-project
           --with pytest --with pytest-cov --with pyyaml --with playwright --with pillow
-          --with numpy --with fonttools --with python-pptx --with pykakasi
+          --with numpy --with fonttools --with python-pptx --with pykakasi --with budoux
           python -m pytest --cov
