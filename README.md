@@ -352,9 +352,9 @@ digesta/
     ├── SKILL.md                 Instructions the agent follows
     ├── scripts/
     │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
-    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / captions / turns / shorts)
+    │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / captions / turns / avoid / shorts)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
-    │   ├── faces.py             Face and scene-cut detection (for vertical shorts)
+    │   ├── faces.py             Face and scene-cut detection (for vertical shorts and keeping telops off faces)
     │   └── usage.py             Token usage report for a session (Claude Code only)
     ├── references/
     │   ├── rules.md             Common rules

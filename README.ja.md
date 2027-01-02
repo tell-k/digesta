@@ -350,9 +350,9 @@ digesta/
     ├── SKILL.md                 エージェントが読む手順
     ├── scripts/
     │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
-    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / captions / turns / shorts)
+    │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / captions / turns / avoid / shorts)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
-    │   ├── faces.py             顔の位置と場面の切り替わりの検出(縦型のショート動画用)
+    │   ├── faces.py             顔の位置と場面の切り替わりの検出(縦型のショート動画と、テロップが顔を避けるため)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)
     ├── references/
     │   ├── rules.md             共通ルール

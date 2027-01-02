@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 CLIPS = [{"start": 0, "end": 10}, {"start": 20, "end": 30}]
 
@@ -967,10 +968,19 @@ class TestBuildTopic:
     def target(self, monkeypatch, tmp_path):
         from digestlib import edit
 
+        def render(ep, browser, item, force):
+            """画面の下から 4 割の高さに、横長の板を描く"""
+            fd = ep.work / "frames" / item["kind"]
+            fd.mkdir(exist_ok=True)
+            im = Image.new("RGBA", (100, 100))
+            im.paste((0, 0, 0, 255), (20, 50, 80, 60))
+            im.save(fd / "00001.png")
+            return fd
+
         monkeypatch.setattr(edit, "FONT_CACHE", tmp_path / "fonts")
-        monkeypatch.setattr(
-            edit, "render_overlay", lambda ep, b, item, force: ep.work / f"frames/{item['kind']}"
-        )
+        monkeypatch.setattr(edit, "render_overlay", render)
+        monkeypatch.setattr(edit, "frame_size", lambda v: (1000, 1000))
+        monkeypatch.setattr(edit, "find_faces", lambda *a: {"cuts": [], "faces": []})
         return edit.build_topic
 
     def test_dies_without_clips(self, target, ep, frame):
@@ -1118,6 +1128,88 @@ class TestBuildTopic:
             ",tpad=stop_mode=clone:stop_duration=5.5,trim=duration=5.5,format=rgb24,"
             f"subtitles=seg/t21.ass:fontsdir={tmp_path / 'fonts'},format=rgb24,{TOYUV}[v]",
         }
+
+    @pytest.fixture
+    def faces(self, monkeypatch):
+        """faces.py の代わり。1000x1000 の録画に映る顔を、渡された区間の頭に置く"""
+        from digestlib import edit
+
+        spans, boxes = [], []
+
+        def find(ep, start, end, force):
+            spans.append((start, end))
+            return {"cuts": [], "faces": [[start, list(boxes)]]}
+
+        monkeypatch.setattr(edit, "find_faces", find)
+        return SimpleNamespace(spans=spans, boxes=boxes)
+
+    @pytest.fixture
+    def overlaid(self, target, ep, ffmpeg):
+        """重ね表示を載せた話題を作り、置いた位置(ピクセル)を返す"""
+        ep.cfg["speakers"] = {"山田": "500:500:0:0"}
+
+        def build(**topic):
+            args = (ep, {"chapters": [{"crop": "1000:1000:0:0"}]}, 1, 0)
+            ep.wide, ep.clip_size = True, (1000, 1000)
+            topic = {"title": "対談", "clips": [{"start": 10, "end": 20}], **topic}
+            target(*args, topic, None, ep.work / "seg", False)
+            return re.findall(r"overlay=(-?\d+:-?\d+):eof", " ".join(filters_of(ffmpeg[-1].cmd)))
+
+        return build
+
+    @pytest.mark.parametrize(
+        ("box", "topic", "expected"),
+        [
+            pytest.param([400, 300, 100, 250], {}, "0:70", id="顔の下へずらす"),
+            pytest.param([400, 100, 100, 100], {}, "0:0", id="重ならなければ動かさない"),
+            pytest.param(
+                [200, 150, 50, 125],
+                {"clips": [{"start": 10, "end": 20, "follow": [[10, "山田"]]}]},
+                "0:70",
+                id="寄せた画面での顔の位置に合わせる",
+            ),
+            pytest.param(
+                [400, 300, 100, 250],
+                {"telop": [{"text": "要点", "at": 12, "avoid": False}]},
+                "0:0",
+                id="avoid: false は動かさない",
+            ),
+        ],
+    )
+    def test_keeps_telop_off_face(self, overlaid, faces, box, topic, expected):
+        # arrange
+        faces.boxes.append(box)
+
+        # act
+        actual = overlaid(**{"telop": [{"text": "要点", "at": 12}], **topic})
+
+        # assert
+        assert actual == [expected]
+
+    def test_looks_at_faces_while_telop_is_shown(self, overlaid, faces):
+        # arrange
+        clips = [
+            {"start": 10, "end": 14, "fx": {"speed": 2}},
+            {"start": 30, "end": 40},
+            {"start": 50, "end": 60},
+        ]
+
+        # act
+        overlaid(clips=clips, telop=[{"text": "要点", "at": 12, "d": 3}])
+
+        # assert
+        assert faces.spans == [(12, 14), (30, 32)]
+
+    def test_notes_face_still_hidden(self, overlaid, faces, capsys):
+        # arrange
+        faces.boxes.append([0, 0, 1000, 1000])
+
+        # act
+        overlaid(telop=[{"text": "要点", "at": 12}], lower_third=[{"name": "山田", "at": 12}])
+
+        # assert
+        notes = [x.split("。")[0] for x in capsys.readouterr().out.splitlines()]
+        assert notes == ["注意: 「要点」が顔に重なる", "注意: 「山田」が顔に重なる"]
 
     def test_omits_topic_title_when_none(self, target, ep, ffmpeg):
         # arrange
