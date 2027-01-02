@@ -13,6 +13,20 @@ SHORT = {
     "bottom": "278:156:967:44",
     "clips": [{"start": 10, "end": 14, "subs": [[10.5, 13, "比べます"]]}],
 }
+FACE = {
+    "name": "award",
+    "title": "受賞のことば",
+    "view": "face",
+    "clips": [{"start": 10, "end": 14, "subs": [[10.5, 13, "うれしいです"]]}],
+}
+
+
+def faces_at(*spots, size=100, top=200):
+    """10 秒から 0.5 秒おきに調べた顔。spots は顔の中心の x で、None は顔なし"""
+    return [
+        [10 + i / 2, [] if x is None else [[x - size // 2, top, size, size]]]
+        for i, x in enumerate(spots)
+    ]
 
 
 @pytest.fixture
@@ -85,11 +99,20 @@ class TestCheckShorts:
     def target(self):
         from digestlib.shorts import check_shorts
 
-        return lambda shorts: check_shorts(shorts, (1280, 720), lambda c: c.get("subs"))
+        return lambda shorts, size=(1280, 720): check_shorts(shorts, size, lambda c: c.get("subs"))
 
-    def test_accepts_valid_short(self, target):
+    @pytest.mark.parametrize(
+        "short",
+        [
+            pytest.param(SHORT, id="view を省くと stack"),
+            pytest.param({**SHORT, "view": "stack"}, id="stack"),
+            pytest.param(FACE, id="face"),
+            pytest.param({**FACE, "clips": [{**FACE["clips"][0], "focus": 0}]}, id="focus"),
+        ],
+    )
+    def test_accepts_valid_short(self, target, short):
         # act
-        actual = target([SHORT])
+        actual = target([short])
 
         # assert
         assert actual == ([], [])
@@ -120,6 +143,25 @@ class TestCheckShorts:
             pytest.param(
                 [{**SHORT, "clips": [{"start": 2, "end": 1}]}], "clips に start と", id="時刻が逆"
             ),
+            pytest.param([{**FACE, "view": "both"}], "view は stack / face", id="知らない view"),
+            pytest.param(
+                [{**FACE, "top": "700:526:148:44"}], "face では書かない", id="face に top"
+            ),
+            pytest.param(
+                [{**SHORT, "clips": [{**SHORT["clips"][0], "focus": 0.3}]}],
+                "focus は view: face で使う",
+                id="stack に focus",
+            ),
+            pytest.param(
+                [{**FACE, "clips": [{**FACE["clips"][0], "focus": 1.2}]}],
+                "0〜1 の数で書く(いまは [1.2])",
+                id="focus が画面の外",
+            ),
+            pytest.param(
+                [{**FACE, "clips": [{**FACE["clips"][0], "focus": "左"}]}],
+                "0〜1 の数で書く(いまは ['左'])",
+                id="focus が数でない",
+            ),
         ],
     )
     def test_reports_one_error(self, target, shorts, expected):
@@ -128,6 +170,14 @@ class TestCheckShorts:
 
         # assert
         assert (len(errs), expected in errs[0]) == (1, True)
+
+    @pytest.mark.parametrize(("width", "expected"), [(720, 0), (718, 1)])
+    def test_rejects_recording_too_narrow_for_face(self, target, width, expected):
+        # act
+        errs, _ = target([FACE], (width, 1080))
+
+        # assert
+        assert len(errs) == expected
 
     @pytest.mark.parametrize(
         ("change", "expected"),
@@ -308,6 +358,228 @@ class TestPanel:
         assert actual == expected
 
 
+class TestScenes:
+    @pytest.fixture
+    def target(self):
+        """場面ごとの (始まり, 終わり, 主役の顔の中心の x)"""
+        from digestlib.shorts import scenes
+
+        return lambda rows, cuts=(): [
+            (lo, hi, [x + w / 2 for _, (x, _, w, _) in faces])
+            for lo, hi, faces in scenes({"cuts": list(cuts), "faces": rows}, 10, 13)
+        ]
+
+    def test_keeps_one_person_through_scene(self, target):
+        # arrange
+        mine, other = faces_at(300, 320, 340, 360), faces_at(900, size=150)
+        rows = [[at, other[0][1] + me if at == 10.5 else me] for at, me in mine]
+
+        # act
+        actual = target(rows)
+
+        # assert
+        assert actual == [(10, 13, [300, 320, 340, 360])]
+
+    def test_fills_with_others_while_lead_is_away(self, target):
+        # arrange
+        lead = faces_at(None, None, 300, 300, None, None, size=200)
+        other = faces_at(900, 900, 900, 900, 900, 900)
+        rows = [[at, a + b] for (at, a), (_, b) in zip(lead, other, strict=True)]
+
+        # act
+        actual = target(rows)
+
+        # assert
+        assert actual == [(10, 13, [900, 900, 300, 300, 900, 900])]
+
+    def test_chooses_again_after_cut(self, target):
+        # arrange
+        big, small = faces_at(300, 300, 300, size=200), faces_at(900, 900, 900, 900, 900, 900)
+        rows = [[at, (big[i][1] if i < 3 else []) + b] for i, (at, b) in enumerate(small)]
+
+        # act
+        actual = target(rows, cuts=[11.5])
+
+        # assert
+        assert actual == [(10, 11.5, [300, 300, 300]), (11.5, 13, [900, 900, 900])]
+
+
+class TestFraming:
+    @pytest.fixture
+    def target(self):
+        """幅 1280 の録画の 10〜14 秒で、幅 480 の枠を置く位置"""
+        from digestlib.shorts import framing, scenes
+
+        return lambda rows, cuts=(): framing(
+            scenes({"cuts": list(cuts), "faces": rows}, 10, 14), 480, 1280
+        )
+
+    @pytest.mark.parametrize(
+        ("spots", "expected"),
+        [
+            pytest.param([600, 700, 800, 700], [(10, 14, 460)], id="枠の中の動きは追わない"),
+            pytest.param([40, 40], [(10, 14, 0)], id="左端で止める"),
+            pytest.param([1250, 1250], [(10, 14, 800)], id="右端で止める"),
+            pytest.param([None, None], [(10, 14, 400)], id="顔がなければ中央"),
+            pytest.param(
+                [300, 300, 300, 800, 800, 800],
+                [(10, 11.5, 60), (11.5, 14, 560)],
+                id="離れたら動かす",
+            ),
+            pytest.param(
+                [300, 300, 300, 800, 300, 300], [(10, 14, 60)], id="1 秒より短い動きは追わない"
+            ),
+        ],
+    )
+    def test_places_frame_on_lead(self, target, spots, expected):
+        # act
+        actual = target(faces_at(*spots))
+
+        # assert
+        assert actual == expected
+
+    def test_keeps_position_in_scene_without_faces(self, target):
+        # act
+        actual = target(faces_at(300, 300, None, None), cuts=[11, 12])
+
+        # assert
+        assert actual == [(10, 11, 60), (11, 12, 60), (12, 14, 60)]
+
+    def test_picks_longest_when_every_stay_is_short(self, target):
+        # act
+        actual = target(faces_at(300, 800, 800), cuts=[11.4])
+
+        # assert
+        assert actual == [(10, 11.4, 560), (11.4, 14, 560)]
+
+
+class TestCropX:
+    @pytest.fixture
+    def target(self):
+        """344.6 秒から始まる clip の n コマ目で、枠の左端がどこにあるか"""
+        from digestlib.shorts import crop_x
+
+        def call(frames, cuts, fps, n):
+            funcs = {
+                "gte": lambda a, b: a >= b,
+                "clip": lambda x, lo, hi: min(max(x, lo), hi),
+            }
+            return eval(crop_x(frames, cuts, fps), funcs, {"t": n / fps})
+
+        return call
+
+    @pytest.mark.parametrize("fps", [24, 30])
+    def test_switches_on_first_frame_of_scene(self, target, fps):
+        # arrange
+        cuts = [round(344.6 + n / fps, 3) for n in range(1, fps)]
+        edges = [344.6, *cuts, 346]
+        frames = [(a, b, i * 10) for i, (a, b) in enumerate(pairwise(edges))]
+
+        # act
+        actual = [target(frames, cuts, fps, n) for n in range(fps)]
+
+        # assert
+        assert actual == [n * 10 for n in range(fps)]
+
+    def test_slides_within_scene(self, target):
+        # arrange
+        frames = [(344.6, 346.6, 100), (346.6, 350, 40)]
+
+        # act
+        actual = [round(target(frames, [], 24, n)) for n in (0, 47, 54, 60, 90)]
+
+        # assert
+        assert actual == [100, 100, 68, 40, 40]
+
+
+class TestFaceCrop:
+    @pytest.fixture
+    def scan(self, ep, monkeypatch):
+        """faces.py の代わり。found を書き出し、渡された区間を控える"""
+        from digestlib import shorts
+
+        state = SimpleNamespace(found={"cuts": [], "faces": faces_at(600, 600)}, spans=[])
+
+        def run(cmd):
+            state.spans.append(cmd[4:7])
+            Path(cmd[-1]).write_text(json.dumps(state.found), encoding="utf-8")
+
+        monkeypatch.setattr(shorts, "run", run)
+        return state
+
+    @pytest.fixture
+    def target(self, ep, scan):
+        from digestlib.shorts import face_crop
+
+        return lambda clip, subs=(), force=False: face_crop(
+            ep, {"start": 10, "end": 14, **clip}, (1280, 720), subs, force
+        )
+
+    @pytest.mark.parametrize(("focus", "left"), [(0.3, 144), (0, 0), (1, 800)])
+    def test_fixes_frame_at_focus_without_scan(self, target, scan, focus, left):
+        # act
+        actual = target({"focus": focus})
+
+        # assert
+        assert (actual, scan.spans) == ((f"480:720:{left}:0", []), [])
+
+    def test_crops_around_face(self, target, scan):
+        # act
+        actual = target({})
+
+        # assert
+        assert (actual, scan.spans) == (("480:720:'360':0", []), [["10.000", "14.000", 24]])
+
+    @pytest.mark.parametrize(("force", "expected"), [(False, 1), (True, 2)])
+    def test_scans_again_only_when_forced(self, target, scan, force, expected):
+        # arrange
+        target({})
+
+        # act
+        target({}, force=force)
+
+        # assert
+        assert len(scan.spans) == expected
+
+    @pytest.mark.parametrize(
+        ("faces", "cuts", "subs", "expected"),
+        [
+            pytest.param(faces_at(None), [], [], "顔が見つからない", id="顔なし"),
+            pytest.param(
+                faces_at(300, 300, 800, 800), [], [], "枠が 1 回動く", id="4 秒の間に動く"
+            ),
+            pytest.param(faces_at(600, top=400), [], ["字幕"], "顔が字幕に掛かる", id="顔が低い"),
+        ],
+    )
+    def test_notes_what_to_check(self, target, scan, faces, cuts, subs, expected):
+        # arrange
+        scan.found = {"cuts": cuts, "faces": faces}
+
+        # act
+        _, notes = target({}, subs)
+
+        # assert
+        assert (len(notes), expected in notes[0]) == (1, True)
+
+    @pytest.mark.parametrize(
+        ("faces", "cuts", "subs"),
+        [
+            pytest.param(faces_at(300, 300, 800, 800), [11], [], id="場面が替わって動く"),
+            pytest.param(faces_at(600, top=400), [], [], id="顔が低いが字幕がない"),
+            pytest.param(faces_at(600, top=380), [], ["字幕"], id="顔が字幕より上"),
+        ],
+    )
+    def test_notes_nothing(self, target, scan, faces, cuts, subs):
+        # arrange
+        scan.found = {"cuts": cuts, "faces": faces}
+
+        # act
+        _, notes = target({}, subs)
+
+        # assert
+        assert notes == []
+
+
 class TestDraw:
     @pytest.fixture
     def target(self):
@@ -353,6 +625,25 @@ class TestDraw:
                 "overlay=(W-w)/2:1282:" in fc,
             ],
             "length": d,
+        }
+        assert actual == expected
+
+    def test_fills_screen_with_face(self, target, ep):
+        # act
+        ass, _, fc, _ = target(ep, FACE, {}, ["480:720:360:0"])
+
+        # assert
+        actual = {
+            "sub": ass.splitlines()[2],
+            "crop": "crop=480:720:360:0,scale=1080:1620:" in fc,
+            "place": "pad=1080:1920:0:300:" in fc,
+            "band": "drawbox" in fc,
+        }
+        expected = {
+            "sub": "Dialogue: 0,0:00:00.50,0:00:03.00,Full,,0,0,0,,{\\pos(500,1440)}うれしいです",
+            "crop": True,
+            "place": True,
+            "band": False,
         }
         assert actual == expected
 
@@ -445,3 +736,22 @@ class TestCmdShort:
 
         # assert
         assert ("three(あるのは any / two)" in str(e.value), built) == (True, [])
+
+    def test_prints_notes_of_face_after_build(self, target, ep, built, monkeypatch, capsys):
+        # arrange
+        (ep.digest / "shorts.yaml").write_text(
+            yaml.safe_dump([FACE], allow_unicode=True), encoding="utf-8"
+        )
+        monkeypatch.setattr(
+            "digestlib.shorts.run",
+            lambda cmd: Path(cmd[-1]).write_text('{"cuts": [], "faces": []}', encoding="utf-8"),
+        )
+
+        # act
+        target(ep, SimpleNamespace(args=[], force=False))
+
+        # assert
+        movie, note = capsys.readouterr().out.splitlines()
+        actual = (built, movie.split("/")[-1], note.split("、")[0])
+        expected = "注意: award の 10〜14 秒: 顔が見つからないので"
+        assert actual == (["award", 4.0], "m1_short_award.mp4(0:04.00)", expected)

@@ -11,7 +11,7 @@
 - **ダイジェスト動画**: 発言者本人の声の切り抜きに、字幕、ナレーション付きのカード、BGM を付けた数分の動画
   - mp4(`<名前>_digest.mp4`、1920x1080)
   - 字幕データ SRT / VTT(mp4 と同じ名前の `.srt`、`.vtt`)。焼き込んだ字幕と同じ文と時刻。YouTube などに字幕として上げる用
-- **縦型のショート動画**(頼んだときだけ): 録画の場面を、スライドと登壇者を上下に並べた 1080x1920 の動画にする。話した所まで色が変わる字幕付き(`<名前>_short_<場面>.mp4`)
+- **縦型のショート動画**(頼んだときだけ): 録画の場面を 1080x1920 の動画にする。スライドと登壇者を上下に並べるか、話す人の顔を追って縦に切る。話した所まで色が変わる字幕付き(`<名前>_short_<場面>.mp4`)
 - **スライド資料**(頼んだときだけ): 要旨、論点ごとの根拠、決定事項と TODO を並べた、配って読んでもらう資料
   - 文字・表・図形を PowerPoint でそのまま直せる pptx と、PDF(`<名前>_deck.pptx`、`.pdf`)
 
@@ -349,6 +349,7 @@ digesta/
     │   ├── digest.py            ビルドツール(init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
     │   ├── digestlib/           その本体。工程ごとのモジュール(common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / shorts)
     │   ├── asr.py               文字起こし(カット点の特定、音声の検証)
+    │   ├── faces.py             顔の位置と場面の切り替わりの検出(縦型のショート動画用)
     │   └── usage.py             セッションのトークン使用量の集計(Claude Code のみ)
     ├── references/
     │   ├── rules.md             共通ルール
@@ -375,6 +376,7 @@ digesta/
         │   ├── cozy/            やわらかい図解風スタイル(生成りの紙、太い黒の枠、黄・ミント・紺)
         │   ├── sorbet/          明るく軽いスタイル(淡い桃色の紙、珊瑚・山吹・空色)
         │   └── lilac/           すっきり読ませるスタイル(淡い青紫の地、白いカード、藤紫)
+        ├── faces/               顔の検出のモデル(YuNet)
         ├── templates/           ひな形(ルール、議事録、動画の3つのテキスト)
         ├── examples/            作例(架空の勉強会 study/)
         └── reference.docx       議事録 docx の体裁のひな形
@@ -416,5 +418,5 @@ uv run <digesta>/skills/digesta/scripts/digest.py video tech-lunch/012
 ## ライセンス
 
 - MIT License(`LICENSE`)
-- 同梱の rough.js: MIT License
+- 同梱の rough.js と、顔の検出のモデル(YuNet): MIT License
 - 初回にダウンロードするフォント: SIL Open Font License

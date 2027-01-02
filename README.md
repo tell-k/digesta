@@ -11,7 +11,7 @@ An [Agent Skill](https://agentskills.io/) that turns a meeting or study-session 
 - **Digest video**: a few minutes of clips in the speakers' own voices, with subtitles, narrated title/recap cards, and background music
   - mp4 (`<name>_digest.mp4`, 1920x1080)
   - Subtitles as SRT / VTT next to the mp4 (`<name>_digest.srt`, `.vtt`), with the same text and timing as the burned-in subtitles, for uploading to YouTube and the like
-- **Vertical shorts** (on request): a scene from the recording as a 1080x1920 video, with the slide above the speaker and captions that change color as the words are spoken (`<name>_short_<scene>.mp4`)
+- **Vertical shorts** (on request): a scene from the recording as a 1080x1920 video, either with the slide above the speaker or cropped to follow the speaker's face, with captions that change color as the words are spoken (`<name>_short_<scene>.mp4`)
 - **Slide deck** (on request): a handout with the summary, the evidence for each point, and decisions and action items
   - A pptx whose text, tables and shapes stay editable in PowerPoint, plus a PDF (`<name>_deck.pptx`, `.pdf`)
 
@@ -351,6 +351,7 @@ digesta/
     │   ├── digest.py            Build tool (init / status / minutes / image / video / narration / bgm / voices / sheet / grid / crop / frames / plan / storyboard / deck / short)
     │   ├── digestlib/           Its implementation, one module per stage (common / prepare / browser / image / narration / chars / bgm / edit / slides / story / deck / check / video / words / shorts)
     │   ├── asr.py               Transcription (finding cut points, verifying audio)
+    │   ├── faces.py             Face and scene-cut detection (for vertical shorts)
     │   └── usage.py             Token usage report for a session (Claude Code only)
     ├── references/
     │   ├── rules.md             Common rules
@@ -377,6 +378,7 @@ digesta/
         │   ├── cozy/            Soft diagram-like style (cream paper, thick black outlines, yellow / mint / navy)
         │   ├── sorbet/          Bright, light style (pale pink paper, coral / amber / sky blue)
         │   └── lilac/           Clean, readable style (pale blue-violet background, white cards, lilac purple)
+        ├── faces/               Face detection model (YuNet)
         ├── templates/           Templates (rules, minutes, the three video texts)
         ├── examples/            A fictional study session (study/)
         └── reference.docx       Style reference for docx minutes
@@ -418,5 +420,5 @@ uv run <digesta>/skills/digesta/scripts/digest.py video tech-lunch/012
 ## License
 
 - MIT License (see `LICENSE`)
-- Bundled rough.js: MIT License
+- Bundled rough.js and face detection model (YuNet): MIT License
 - Fonts downloaded on first run: SIL Open Font License

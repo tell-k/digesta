@@ -24,7 +24,7 @@ jobs:
         run: >-
           uv run --no-project --with pyright==1.1.414
           --with pyyaml --with playwright --with pillow --with numpy --with fonttools --with python-pptx --with imageio-ffmpeg --with budoux
-          --with pykakasi --with faster-whisper
+          --with pykakasi --with faster-whisper --with opencv-python-headless
           pyright
       - name: 単体テスト(カバレッジ 100% 未満なら失敗)
         run: >-
