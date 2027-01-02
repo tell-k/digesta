@@ -1,8 +1,10 @@
 """録画から縦型のショート動画を作る(short)"""
 
+import json
 import re
 import shutil
 import subprocess
+from itertools import pairwise
 
 import budoux
 import yaml
@@ -11,6 +13,7 @@ from .common import (
     CLEAN,
     FONT_CACHE,
     RGB_IN,
+    SKILL,
     TOYUV,
     ass_ts,
     die,
@@ -19,6 +22,7 @@ from .common import (
     mark,
     portrait_head,
     report,
+    run,
     sha,
     ts,
     write_captions,
@@ -37,6 +41,15 @@ SUB_WIDTH, TITLE_WIDTH = 16, 14
 # 一致した文字がこの割合に届けば色を変える。「トゥルー」を True と書いた字幕(0.7 前後)は通し、要約した字幕(0.3 以下)は通さない
 ENOUGH = 0.5
 LIMIT = 60  # これより長いと注意を出す(秒)
+# view: face
+SUB_Y = 1440  # 字幕の中心の高さ
+SUB_TOP = SUB_Y - 54  # 2 行(1 行 54px)のときの上端の高さ
+NEAR = 1.5  # 次に調べたコマで、顔の大きさのこの倍数までの所にある顔を、同じ人とみなす
+GAP = 1.0  # これより長く見えなければ、別の人とみなす(秒)
+SAFE = 0.6  # 顔の中心が枠の幅のこの割合に収まっている間は、枠を動かさない
+HOLD = 1.0  # これより短い動きは追わない(秒)
+MOVE = 0.5  # 枠を動かすのにかける時間(秒)
+CALM = 10  # 枠が動くのは、平均してこの秒数に 1 回まで。超えると注意を出す
 
 
 def load_shorts(ep):
@@ -54,6 +67,32 @@ def frame_size(video):
     return int(w), int(h)
 
 
+def frame_width(height):
+    """view: face で録画から切り取る枠の幅。見出しの下の画面と同じ縦横比にする"""
+    return round(height * WIDTH / (HEIGHT - HEAD) / 2) * 2
+
+
+def check_view(x, size):
+    """録画の置き方(view)の誤り"""
+    view, errs = x.get("view", "stack"), []
+    if view == "face":
+        if "top" in x or "bottom" in x:
+            errs.append("top と bottom は view: stack で使う。view: face では書かない")
+        if size[0] < (need := frame_width(size[1])):
+            errs.append(f"録画({size[0]}x{size[1]})の幅が足りない。view: face には {need}px 要る")
+        return errs
+    if view != "stack":
+        return [f"view は stack / face のどちらか(いまは {view!r})"]
+    for side in ("top", "bottom"):
+        m = re.fullmatch(r"(\d+):(\d+):(\d+):(\d+)", str(x.get(side, "")))
+        w, h, left, upper = map(int, m.groups()) if m else (0, 0, 0, 0)
+        if not w or not h or left + w > size[0] or upper + h > size[1]:
+            errs.append(
+                f"{side} は録画({size[0]}x{size[1]})の中の 幅:高さ:左:上 で書く(いまは {x.get(side)!r})"
+            )
+    return errs
+
+
 def check_shorts(shorts, size, subs):
     """shorts.yaml の (誤り, 注意)。size は録画の大きさ、subs は clip の字幕を返す関数"""
     if not isinstance(shorts, list) or not shorts:
@@ -61,7 +100,7 @@ def check_shorts(shorts, size, subs):
     errs, warns, names = [], [], []
     for i, x in enumerate(shorts, 1):
         if not isinstance(x, dict):
-            errs.append(f"shorts.yaml: {i} 本目が name / title / top / bottom / clips の組でない")
+            errs.append(f"shorts.yaml: {i} 本目が name / title / clips などの組でない")
             continue
         name = str(x.get("name", ""))
         at = f"shorts.yaml: {name or f'{i} 本目'}"
@@ -74,13 +113,7 @@ def check_shorts(shorts, size, subs):
             errs.append(f"{at}: title(上に出す見出し)がない")
         elif len(str(x["title"])) > TITLE_WIDTH * 2:
             warns.append(f"{at}: title が長い(2 行・{TITLE_WIDTH * 2} 字まで)")
-        for side in ("top", "bottom"):
-            m = re.fullmatch(r"(\d+):(\d+):(\d+):(\d+)", str(x.get(side, "")))
-            w, h, left, upper = map(int, m.groups()) if m else (0, 0, 0, 0)
-            if not w or not h or left + w > size[0] or upper + h > size[1]:
-                errs.append(
-                    f"{at}: {side} は録画({size[0]}x{size[1]})の中の 幅:高さ:左:上 で書く(いまは {x.get(side)!r})"
-                )
+        errs += [f"{at}: {e}" for e in check_view(x, size)]
         try:
             clips = [(float(c["start"]), float(c["end"])) for c in x["clips"]]
         except (KeyError, TypeError, ValueError):
@@ -88,6 +121,11 @@ def check_shorts(shorts, size, subs):
         if not clips or any(b <= a for a, b in clips):
             errs.append(f"{at}: clips に start と、それより後の end を書く")
             continue
+        focus = [c["focus"] for c in x["clips"] if "focus" in c]
+        if focus and x.get("view", "stack") == "stack":
+            errs.append(f"{at}: focus は view: face で使う")
+        elif not all(type(v) in (int, float) and 0 <= v <= 1 for v in focus):
+            errs.append(f"{at}: focus は画面の左からの割合を 0〜1 の数で書く(いまは {focus})")
         if (total := sum(b - a for a, b in clips)) > LIMIT:
             warns.append(f"{at}: {total:.0f} 秒ある(目安は {LIMIT} 秒まで)")
         if not all(subs(c) for c in x["clips"]):
@@ -199,23 +237,165 @@ def panel(crop, limit):
     return round(w * k / 2) * 2, round(h * k / 2) * 2
 
 
-def draw(ep, short, cuts):
-    """1 本ぶんの (ASS, 入力, フィルタ, 長さ)"""
-    wins = windows(ep.work)
-    ass, inputs, fc, off = portrait_head(ep.full_ass_head), [], [], 0.0
+def center(box):
+    return box[0] + box[2] / 2
+
+
+def same_person(a, b):
+    """続けて調べた 2 つのコマの顔が、位置と大きさから同じ人とみなせるか"""
+    return (
+        abs(center(a) - center(b)) <= NEAR * b[2]
+        and abs(a[1] - b[1]) <= NEAR * b[3]
+        and 0.5 < b[2] / a[2] < 2
+    )
+
+
+def tracks(rows):
+    """コマごとの顔を、人ごとの [(秒, 顔), ...] につなぐ"""
+    people = []
+    for at, boxes in rows:
+        free = [p for p in people if at - p[-1][0] <= GAP]
+        for box in boxes:
+            near = [p for p in free if same_person(p[-1][1], box)]
+            if near:
+                person = min(near, key=lambda p: abs(center(p[-1][1]) - center(box)))
+                person.append((at, box))
+                free = [p for p in free if p is not person]
+            else:
+                people.append([(at, box)])
+    return people
+
+
+def leads(people):
+    """主役の顔 [(秒, 顔), ...]。映った面積の合計が最も大きい人を選び、その人が映っていない前と後ろは残りの人から選ぶ"""
+    if not people:
+        return []
+    best = max(people, key=lambda p: sum(w * h for _, (_, _, w, h) in p))
+    first, last = best[0][0], best[-1][0]
+    before = [[x for x in p if x[0] < first] for p in people]
+    after = [[x for x in p if x[0] > last] for p in people]
+    return [*leads([p for p in before if p]), *best, *leads([p for p in after if p])]
+
+
+def scenes(found, start, end):
+    """場面ごとの (始まり, 終わり, 主役の顔)。found は faces.py の出力"""
+    edges = [start, *(c for c in found["cuts"] if start < c < end), end]
+    return [
+        (lo, hi, leads(tracks([r for r in found["faces"] if lo <= r[0] < hi])))
+        for lo, hi in pairwise(edges)
+    ]
+
+
+def framing(shots, width, full):
+    """主役の顔が収まる枠の位置 [(始まり, 終わり, 左端), ...]。shots は scenes の結果、full は録画の幅。
+    顔のない場面では前の位置に置く。最初からなければ中央に置く"""
+    out, left = [], (full - width) / 2
+    for lo, hi, faces in shots:
+        groups = []  # 枠を動かさずに済む間ごとの (始まり, 顔の中心のリスト)
+        for at, x in ((at, center(box)) for at, box in faces):
+            xs = groups[-1][1] if groups else []
+            if xs and max(*xs, x) - min(*xs, x) <= SAFE * width:
+                xs.append(x)
+            else:
+                groups.append((at, [x]))
+        ends = [*(at for at, _ in groups[1:]), hi]
+        keep = [g for g, until in zip(groups, ends, strict=False) if until - g[0] >= HOLD]
+        keep = keep or sorted(groups, key=lambda g: -len(g[1]))[:1]
+        starts = [lo, *(at for at, _ in keep[1:])]
+        spots = []
+        for _, xs in keep:
+            left = min(max((min(xs) + max(xs) - width) / 2, 0), full - width)
+            spots.append(round(left))
+        out += zip(starts, [*starts[1:], hi], spots or [round(left)], strict=True)
+    return out
+
+
+def moves(frames, cuts):
+    """枠が動く所 [(秒, 動く幅, 場面の切り替わりか), ...]"""
+    return [
+        (at, right - left, at in cuts)
+        for (_, _, left), (at, _, right) in pairwise(frames)
+        if right != left
+    ]
+
+
+def crop_x(frames, cuts, fps):
+    """枠の左端を、clip の先頭からの秒 t で表す ffmpeg の式。場面の切り替わりでは瞬時に、ほかでは MOVE 秒かけて動かす"""
+    start, x = frames[0][0], str(frames[0][2])
+    for at, dx, cut in moves(frames, cuts):
+        # 半コマ早めて、時刻の端数で切り替えが 1 コマ遅れないようにする
+        t = f"t-{at - start - 0.5 / fps:.4f}"
+        x += f"{dx:+d}*" + (f"gte({t},0)" if cut else f"clip(({t})/{MOVE},0,1)")
+    return x
+
+
+def find_faces(ep, start, end, force):
+    """区間の顔の位置と場面の切り替わり(faces.py の出力)"""
+    script, span = SKILL / "scripts" / "faces.py", (f"{start:.3f}", f"{end:.3f}")
+    out = ep.work / "faces" / f"{'-'.join(span)}.json"
+    key = sha("faces", ep.video.stat().st_size, span, ep.fps, script.read_bytes())
+    if force or not fresh(out, key):
+        out.parent.mkdir(exist_ok=True)
+        run(["uv", "run", script, ep.video, *span, ep.fps, out])
+        mark(out, key)
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def face_crop(ep, clip, size, subs, force):
+    """view: face の clip で、録画から切り取る枠(ffmpeg の crop の値)と、仕上がりへの注意"""
+    (full, height), start, end = size, float(clip["start"]), float(clip["end"])
+    width = frame_width(height)
+    if "focus" in clip:
+        left = min(max(clip["focus"] * full - width / 2, 0), full - width)
+        return f"{width}:{height}:{round(left)}:0", []
+    found = find_faces(ep, start, end, force)
+    shots = scenes(found, start, end)
+    frames = framing(shots, width, full)
+    faces = [box for _, _, rows in shots for _, box in rows]
+    notes = []
+    if not faces:
+        notes.append("顔が見つからないので、画面の中央で切った。違う所なら focus で位置を決める")
+    n = sum(not cut for _, _, cut in moves(frames, found["cuts"]))
+    if n * CALM > end - start:
+        notes.append(f"場面の途中で枠が {n} 回動く。落ち着かなければ focus で固定できる")
+    scale = (HEIGHT - HEAD) / height
+    if subs and any(HEAD + (y + h) * scale > SUB_TOP for _, y, _, h in faces):
+        notes.append("顔が字幕に掛かるかもしれない。コマを見て、口元が隠れるなら別の場面を選ぶ")
+    return f"{width}:{height}:'{crop_x(frames, found['cuts'], ep.fps)}':0", notes
+
+
+def stack_screen(ep, short, i, d):
+    """i 番目の clip の 2 つの領域を縦に並べるフィルタと、字幕の中心の高さ"""
     top = panel(short["top"], TOP_LIMIT)
     band = HEAD + top[1]
     bottom = panel(short["bottom"], HEIGHT - band - BAND)
+    fc = [
+        f"[{i}:v]fps={ep.fps},setsar=1,split[s{i}][p{i}]",
+        f"[s{i}]crop={short['top']},scale={top[0]}:{top[1]}:flags=lanczos:{RGB_IN}[t{i}]",
+        f"[p{i}]crop={short['bottom']},scale={bottom[0]}:{bottom[1]}:flags=lanczos:{RGB_IN}[b{i}]",
+        f"color=c={ep.paper}:s={WIDTH}x{HEIGHT}:r={ep.fps}:d={d:.3f},format=gbrp[g{i}]",
+        f"[g{i}][t{i}]overlay=(W-w)/2:{HEAD}:format=gbrp,drawbox=y={band}:h={BAND}:color={BAND_COLOR}:t=fill[h{i}]",
+        f"[h{i}][b{i}]overlay=(W-w)/2:{band + BAND}:format=gbrp,setsar=1[v{i}]",
+    ]
+    return fc, band + BAND // 2
+
+
+def face_screen(ep, crop, i):
+    """i 番目の clip から crop の枠を切り取り、見出しの下いっぱいに広げるフィルタと、字幕の中心の高さ"""
+    fc = f"[{i}:v]fps={ep.fps},crop={crop},scale={WIDTH}:{HEIGHT - HEAD}:flags=lanczos:{RGB_IN},pad={WIDTH}:{HEIGHT}:0:{HEAD}:color={ep.paper},setsar=1[v{i}]"
+    return [fc], SUB_Y
+
+
+def draw(ep, short, cuts, crops=()):
+    """1 本ぶんの (ASS, 入力, フィルタ, 長さ)。crops は、view: face で clip ごとに切り取る枠"""
+    wins = windows(ep.work)
+    ass, inputs, fc, off = portrait_head(ep.full_ass_head), [], [], 0.0
     for i, c in enumerate(short["clips"]):
         a, d = float(c["start"]), float(c["end"]) - float(c["start"])
         inputs += ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", ep.video]
+        screen, y = face_screen(ep, crops[i], i) if crops else stack_screen(ep, short, i, d)
         fc += [
-            f"[{i}:v]fps={ep.fps},setsar=1,split[s{i}][p{i}]",
-            f"[s{i}]crop={short['top']},scale={top[0]}:{top[1]}:flags=lanczos:{RGB_IN}[t{i}]",
-            f"[p{i}]crop={short['bottom']},scale={bottom[0]}:{bottom[1]}:flags=lanczos:{RGB_IN}[b{i}]",
-            f"color=c={ep.paper}:s={WIDTH}x{HEIGHT}:r={ep.fps}:d={d:.3f},format=gbrp[g{i}]",
-            f"[g{i}][t{i}]overlay=(W-w)/2:{HEAD}:format=gbrp,drawbox=y={band}:h={BAND}:color={BAND_COLOR}:t=fill[h{i}]",
-            f"[h{i}][b{i}]overlay=(W-w)/2:{band + BAND}:format=gbrp,setsar=1[v{i}]",
+            *screen,
             f"[{i}:a]aresample=48000,{CLEAN if ep.cfg['clean_audio'] else 'highpass=f=70'},afade=t=in:st=0:d=0.06,afade=t=out:st={d - 0.1:.3f}:d=0.1[a{i}]",
         ]
         for s, e, text in clip_subs(c, cuts):
@@ -227,7 +407,7 @@ def draw(ep, short, cuts):
                 if cells:
                     moved = [(x, begin - a + off, until - a + off) for x, begin, until in cells]
                     line = karaoke_text(moved, lo, hi, KARAOKE_ON_VIDEO)
-                ass += f"Dialogue: 0,{ass_ts(lo)},{ass_ts(hi)},Full,,0,0,0,,{{\\pos({SUB_X},{band + BAND // 2})}}{line}\n"
+                ass += f"Dialogue: 0,{ass_ts(lo)},{ass_ts(hi)},Full,,0,0,0,,{{\\pos({SUB_X},{y})}}{line}\n"
         off += d
     title = "\\N".join(fold(re.sub(r"[{}\\\r\n]", " ", str(short["title"])), TITLE_WIDTH))
     ass += f"Dialogue: 1,0:00:00.00,{ass_ts(off)},Sub,Topic,0,0,0,,{{\\pos({WIDTH // 2},{HEAD // 2 + 40})\\fs66\\b1}}{title}\n"
@@ -242,9 +422,9 @@ def draw(ep, short, cuts):
 
 def cmd_short(ep, a):
     ep.need_digest()
-    shorts, cuts = load_shorts(ep), ep.cuts(required=False)
+    shorts, cuts, size = load_shorts(ep), ep.cuts(required=False), frame_size(ep.video)
     report(
-        *check_shorts(shorts, frame_size(ep.video), lambda c: clip_subs(c, cuts)),
+        *check_shorts(shorts, size, lambda c: clip_subs(c, cuts)),
         "short を実行する",
     )
     names = [x["name"] for x in shorts]
@@ -259,7 +439,9 @@ def cmd_short(ep, a):
         name = short["name"]
         if a.args and name not in a.args:
             continue
-        ass, inputs, fc, d = draw(ep, short, cuts)
+        clips = short["clips"] if short.get("view") == "face" else []
+        followed = [face_crop(ep, c, size, clip_subs(c, cuts), a.force) for c in clips]
+        ass, inputs, fc, d = draw(ep, short, cuts, [crop for crop, _ in followed])
         made, movie = seg / f"{name}.mp4", ep.out / f"{ep.name}_short_{name}.mp4"
         key = sha("short", ass, inputs, fc, ep.video.stat().st_size)
         if a.force or not fresh(made, key):
@@ -274,3 +456,6 @@ def cmd_short(ep, a):
         for ext in (".mp4", ".srt", ".vtt"):
             shutil.copy(made.with_suffix(ext), movie.with_suffix(ext))
         print(f"出力: {movie}({ts(d)})")
+        for c, (_, notes) in zip(clips, followed, strict=True):
+            for note in notes:
+                print(f"注意: {name} の {c['start']}〜{c['end']} 秒: {note}")
