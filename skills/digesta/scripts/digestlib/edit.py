@@ -25,7 +25,7 @@ from .common import (
     sha,
 )
 from .prepare import ensure_fonts
-from .words import align_best, windows
+from .words import align_best, spoken, windows
 
 # 図形のつなぎ(assets/transition.html)。join / in / out の type に書ける
 GRAPHIC = (
@@ -332,6 +332,20 @@ def topic_time(start, off, speed, at):
     return off + (float(at) - start) / speed
 
 
+def spoken_at(ep, topic, field, at):
+    """at に書いた言葉を、その話題の clips で言い始める時刻(元の録画の秒)にする"""
+    hits = spoken(at, windows(ep.work), topic["clips"])
+    if not hits:
+        raise ValueError(
+            f"{field} の at「{at}」が、clips の語の時刻に見つからない。asr.py windows <会議> <区間> --asr で起こすか、at に秒を書く"
+        )
+    if len(hits) > 1:
+        raise ValueError(
+            f"{field} の at「{at}」を {len(hits)} 回言っている({'、'.join(f'{x:g}秒' for x in hits)})。言葉を長くするか、at に秒を書く"
+        )
+    return hits[0]
+
+
 def overlays(ep, topic, warns):
     spans = []
     for field, kind, required, default in (
@@ -351,7 +365,11 @@ def overlays(ep, topic, warns):
                     raise ValueError("telop の list には items(箇条のリスト)が必要")
             elif not item.get(required):
                 raise ValueError(f"{field} に {required} が必要")
-            at = float(item.get("at", -1))
+            try:
+                at = float(item.get("at", -1))
+            except ValueError:
+                at = spoken_at(ep, topic, field, item["at"])
+                item = dict(item, at=at)
             for clip, start, off, length, speed in timeline(topic):
                 if start <= at < float(clip["end"]):
                     break

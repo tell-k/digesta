@@ -10,6 +10,7 @@ Chunk = tuple[str, float, float]  # 文字のかたまり、始まり、終わ�
 
 NEAR = 0.3  # 字幕の前後で、この秒数までの語を使う
 ENOUGH = 0.8  # 一致した文字がこの割合に届かない字幕(要約した文など)には割り当てない
+SAME = 0.5  # 別の区間で起こした同じ言葉とみなす、始まりの差(秒)
 BREAKS = ("\n", "\\N", "\\n")
 
 
@@ -91,3 +92,19 @@ def align_best(text, wins, start, end) -> list[Chunk] | None:
     """区間ごとの語(windows の結果)のうち、一致の割合が最も高い区間を使って割り当てる"""
     words = max(wins, key=lambda ws: collate(text, ws, start, end)[0], default=[])
     return align(text, words, start, end)
+
+
+def spoken(phrase, wins, clips) -> list[float]:
+    """clips の中で phrase を言い始める時刻。同じ所が複数の区間にあれば 1 つにまとめる"""
+    want = "".join(letters(phrase))
+    found: list[float] = []
+    for words in wins if want else []:
+        heard = [(c, a) for a, _, w in words for c in letters(w)]
+        text = "".join(c for c, _ in heard)
+        found += [heard[m.start()][1] for m in re.finditer(f"(?={re.escape(want)})", text)]
+    hits: list[float] = []
+    for at in sorted(found):
+        inside = any(float(c["start"]) <= at < float(c["end"]) for c in clips)
+        if inside and (not hits or at - hits[-1] > SAME):
+            hits.append(at)
+    return hits
